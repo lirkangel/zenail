@@ -4,6 +4,9 @@ This repo is the Zenail application source. The Kubernetes manifest source of
 truth and the actual deploy mechanism live **outside this repo** — read this
 before assuming "push to GitHub" deploys anything.
 
+Read `HOMELAB_INFRA.md` first for the self-contained Home Lab runtime and debug
+map.
+
 ## How a deploy actually happens (current, verified 2026-11-07)
 
 ```
@@ -40,6 +43,10 @@ Flux Kustomization "zenail" reconciles → cluster matches manifest.yaml
 
 ## Source Of Truth Files (outside this repo)
 
+- Home Lab app handoff: `/Users/lirkangel/ProjectsStuff/ClaudeProj/Home Lab/APP_PROJECT_HANDOFF.md`
+- Home Lab agent/infrastructure docs:
+  `/Users/lirkangel/ProjectsStuff/ClaudeProj/Home Lab/AGENTS.md` and
+  `/Users/lirkangel/ProjectsStuff/ClaudeProj/Home Lab/CLAUDE.md`
 - K8s manifest: `gitlab.com/lirkangel/homelab-apps-deployment` → `zenail/manifest.yaml`
   (local clone: `~/ProjectsStuff/AppsDeployment/zenail/manifest.yaml`)
 - Flux Kustomization: `clusters/homelab/apps/zenail.yaml`

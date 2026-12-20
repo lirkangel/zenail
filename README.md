@@ -51,6 +51,20 @@ Zenail là hệ thống CRM và đặt lịch cho tiệm nail nhiều chi nhánh
 - React Router
 - React Hook Form
 
+## Triển khai Home Lab / k8s
+
+Zenail chạy trên Home Lab Talos k8s, không phải chỉ Docker local.
+
+- Hướng dẫn deploy trong repo: `AGENTS.md`, `HOMELAB_INFRA.md`, và `K8S_DEPLOY.md`
+- Bản đồ hạ tầng Home Lab:
+  `/Users/lirkangel/ProjectsStuff/ClaudeProj/Home Lab/APP_PROJECT_HANDOFF.md`
+- Manifest k8s:
+  `/Users/lirkangel/ProjectsStuff/AppsDeployment/zenail/manifest.yaml`
+- Deploy bình thường: `git push gitlab main`
+
+Nếu lỗi liên quan đến cluster, Flux, registry, Nginx Proxy Manager, DNS, hoặc
+GitLab runner, đọc `HOMELAB_INFRA.md` trước khi sửa app code.
+
 ## Cấu trúc chính
 
 ```text
