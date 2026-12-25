@@ -50,7 +50,7 @@ export function CustomerDetailPage() {
           customer={customerQ.data}
           isAdmin={Boolean(isAdmin)}
           prefix={prefix}
-          prefDefs={prefDefsQ.data ?? []}
+          prefDefs={prefDefsQ.data}
           tagDefs={tagDefsQ.data ?? []}
           token={token ?? undefined}
         />
@@ -69,7 +69,7 @@ function CustomerEditor({
 }: {
   customer: CustomerDetail
   tagDefs: CustomerTagDefinition[]
-  prefDefs: CustomerPreferenceDefinition[]
+  prefDefs: CustomerPreferenceDefinition[] | undefined
   prefix: string
   token?: string
   isAdmin: boolean
@@ -99,7 +99,7 @@ function CustomerEditor({
 
   const save = useMutation({
     mutationFn: () => {
-      const preferencesPayload = prefDefs.flatMap<
+      const preferencesPayload = prefDefs?.flatMap<
         { definition_id: number; value_bool?: boolean; value_option?: string; value_text?: string }[]
       >((definition) => {
         const value = preferenceValues[definition.id]
@@ -125,15 +125,19 @@ function CustomerEditor({
           email: email.trim() || null,
           notes: notes.trim() || null,
           tag_ids: selectedTagIds,
-          preferences: preferencesPayload,
+          // The backend deletes every preference missing from this list, so leave the
+          // field out until the definitions it is built from have loaded.
+          ...(preferencesPayload ? { preferences: preferencesPayload } : {}),
         }),
       })
     },
     onSuccess: async (data) => {
       setMergeBanner(data.merged_from_customer_id ?? null)
-      await qc.invalidateQueries({ queryKey: ['customerDetail', prefix, String(customer.id)] })
-      await qc.invalidateQueries({ queryKey: ['customers'] })
-      await qc.invalidateQueries({ queryKey: ['managerAppointments'] })
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['customerDetail', prefix, String(customer.id)] }),
+        qc.invalidateQueries({ queryKey: ['customers'] }),
+        qc.invalidateQueries({ queryKey: ['managerAppointments'] }),
+      ])
     },
   })
 
@@ -207,7 +211,7 @@ function CustomerEditor({
       <Card>
         <div className="mb-3 text-sm font-semibold text-rose-950">{t('customers.preferences')}</div>
         <div className="space-y-3">
-          {prefDefs.map((definition) => (
+          {(prefDefs ?? []).map((definition) => (
             <div key={definition.id} className="rounded-xl border border-rose-100 bg-rose-50/60 p-3">
               <div className="mb-2 text-xs font-medium text-rose-950">{definition.name}</div>
               {definition.value_type === 'boolean' ? (

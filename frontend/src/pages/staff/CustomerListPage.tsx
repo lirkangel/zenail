@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { apiFetch } from '../../api/client'
 import type { CustomerList, CustomerSummary } from '../../api/types'
 import { Card } from '../../components/Card'
@@ -8,6 +8,7 @@ import { Input } from '../../components/Input'
 import { Page } from '../../components/Page'
 import { CustomerCrmSummary } from '../../components/CustomerCrmSummary'
 import { useAuth } from '../../state/useAuth'
+import { useDebouncedValue } from '../../state/useDebouncedValue'
 import { useT } from '../../state/useT'
 
 export function CustomerListPage() {
@@ -15,14 +16,16 @@ export function CustomerListPage() {
   const { me, token } = useAuth()
   const [search, setSearch] = useState('')
   const prefix = me?.role === 'admin' ? '/api/admin' : '/api/manager'
-  const query = useMemo(() => search.trim(), [search])
+  const query = useDebouncedValue(search.trim(), 250)
 
   const q = useQuery({
     queryKey: ['customers', prefix, query],
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       apiFetch<CustomerList>(`${prefix}/customers${query ? `?q=${encodeURIComponent(query)}` : ''}`, {
         token: token ?? undefined,
+        signal,
       }),
+    placeholderData: keepPreviousData,
     enabled: Boolean(token && me && me.role !== 'master'),
   })
 
@@ -44,7 +47,7 @@ export function CustomerListPage() {
 
       <div className="space-y-3">
         {(q.data?.items ?? []).map((customer) => (
-          <CustomerCard key={customer.id} customer={customer} detailPath={me?.role === 'admin' ? `/staff/customers/${customer.id}` : `/staff/customers/${customer.id}`} />
+          <CustomerCard key={customer.id} customer={customer} detailPath={`/staff/customers/${customer.id}`} />
         ))}
       </div>
     </Page>

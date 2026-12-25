@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { apiFetch } from '../api/client'
@@ -8,25 +9,22 @@ import { useAuth } from './useAuth'
 const TOKEN_KEY = 'zenail.token'
 const ME_KEY = 'zenail.me'
 
-export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const initialToken = localStorage.getItem(TOKEN_KEY)
-  const [isReady, setIsReady] = useState(() => !initialToken)
-  const [token, setToken] = useState<string | null>(initialToken)
-  const [me, setMe] = useState<Me | null>(() => {
-    const raw = localStorage.getItem(ME_KEY)
-    return raw ? (JSON.parse(raw) as Me) : null
-  })
+function readStoredMe(): Me | null {
+  const raw = localStorage.getItem(ME_KEY)
+  if (!raw) return null
+  try {
+    return JSON.parse(raw) as Me
+  } catch {
+    localStorage.removeItem(ME_KEY)
+    return null
+  }
+}
 
-  const refreshMeWithToken = useCallback(async (nextToken: string | null) => {
-    if (!nextToken) {
-      setMe(null)
-      localStorage.removeItem(ME_KEY)
-      return
-    }
-    const next = await apiFetch<Me>('/api/me', { token: nextToken })
-    setMe(next)
-    localStorage.setItem(ME_KEY, JSON.stringify(next))
-  }, [])
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const queryClient = useQueryClient()
+  const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY))
+  const [isReady, setIsReady] = useState(() => !token)
+  const [me, setMe] = useState<Me | null>(readStoredMe)
 
   const clearSession = useCallback(() => {
     setToken(null)
@@ -61,24 +59,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [clearSession, isReady, token])
 
-  const refreshMe = useCallback(async () => refreshMeWithToken(token), [refreshMeWithToken, token])
+  const refreshMe = useCallback(async () => {
+    if (!token) return
+    const next = await apiFetch<Me>('/api/me', { token })
+    setMe(next)
+    localStorage.setItem(ME_KEY, JSON.stringify(next))
+  }, [token])
 
   const login = useCallback(
     async (email: string, password: string) => {
-      setIsReady(false)
       const resp = await apiFetch<LoginResponse>('/api/auth/login', {
         method: 'POST',
         body: JSON.stringify({ email, password }),
       })
-      setToken(resp.access_token)
+      const next = await apiFetch<Me>('/api/me', { token: resp.access_token })
+      queryClient.clear()
       localStorage.setItem(TOKEN_KEY, resp.access_token)
-      await refreshMeWithToken(resp.access_token)
+      localStorage.setItem(ME_KEY, JSON.stringify(next))
+      setToken(resp.access_token)
+      setMe(next)
       setIsReady(true)
     },
-    [refreshMeWithToken],
+    [queryClient],
   )
 
-  const logout = clearSession
+  // Cached queries are not keyed by user; the next login must not see them.
+  const logout = useCallback(() => {
+    clearSession()
+    queryClient.clear()
+  }, [clearSession, queryClient])
 
   const value = useMemo<AuthState>(
     () => ({ isReady, token, me, login, logout, refreshMe }),

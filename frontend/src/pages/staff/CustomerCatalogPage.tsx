@@ -37,16 +37,18 @@ export function CustomerCatalogPage() {
     enabled: Boolean(token && me && me.role !== 'master'),
   })
   const branchesQ = useQuery({
-    queryKey: ['adminBranchesForCatalog'],
+    queryKey: ['adminBranches'],
     queryFn: () => apiFetch<Branch[]>('/api/admin/branches', { token: token ?? undefined }),
     enabled: Boolean(token && isAdmin),
   })
 
   const refresh = async () => {
-    await qc.invalidateQueries({ queryKey: ['customerTagDefinitions', prefix] })
-    await qc.invalidateQueries({ queryKey: ['customerPreferenceDefinitions', prefix] })
-    await qc.invalidateQueries({ queryKey: ['customerDetail'] })
-    await qc.invalidateQueries({ queryKey: ['customers'] })
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ['customerTagDefinitions', prefix] }),
+      qc.invalidateQueries({ queryKey: ['customerPreferenceDefinitions', prefix] }),
+      qc.invalidateQueries({ queryKey: ['customerDetail'] }),
+      qc.invalidateQueries({ queryKey: ['customers'] }),
+    ])
   }
 
   return (

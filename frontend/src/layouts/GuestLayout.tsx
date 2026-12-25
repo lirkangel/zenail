@@ -1,4 +1,6 @@
+import { Suspense } from 'react'
 import { Link, Outlet } from 'react-router-dom'
+import { PageFallback } from '../components/PageFallback'
 import { useI18n, useT } from '../state/useT'
 
 export function GuestLayout() {
@@ -29,7 +31,9 @@ export function GuestLayout() {
           </div>
         </div>
       </div>
-      <Outlet />
+      <Suspense fallback={<PageFallback />}>
+        <Outlet />
+      </Suspense>
     </div>
   )
 }

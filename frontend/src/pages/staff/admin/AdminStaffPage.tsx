@@ -33,7 +33,7 @@ export function AdminStaffPage() {
     queryFn: () => apiFetch<StaffRow[]>('/api/admin/staff', { token: token ?? undefined }),
   })
   const branchesQ = useQuery({
-    queryKey: ['adminBranchesForStaff'],
+    queryKey: ['adminBranches'],
     queryFn: () => apiFetch<BranchRow[]>('/api/admin/branches', { token: token ?? undefined }),
   })
   const branchNameById = new Map((branchesQ.data ?? []).map((branch) => [branch.id, branch.name]))
@@ -46,7 +46,10 @@ export function AdminStaffPage() {
         body: JSON.stringify(body),
       }),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['adminStaff'] })
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['adminStaff'] }),
+        qc.invalidateQueries({ queryKey: ['masters'] }),
+      ])
     },
   })
   const updateM = useMutation({
@@ -74,7 +77,10 @@ export function AdminStaffPage() {
         }),
       }),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['adminStaff'] })
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['adminStaff'] }),
+        qc.invalidateQueries({ queryKey: ['masters'] }),
+      ])
     },
   })
 

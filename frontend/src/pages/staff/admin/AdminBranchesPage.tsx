@@ -40,7 +40,10 @@ export function AdminBranchesPage() {
         body: JSON.stringify(body),
       }),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['adminBranches'] })
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['adminBranches'] }),
+        qc.invalidateQueries({ queryKey: ['branches'] }),
+      ])
     },
   })
 

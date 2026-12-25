@@ -43,7 +43,10 @@ export function AdminProceduresPage() {
         body: JSON.stringify(body),
       }),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['adminProcedures'] })
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['adminProcedures'] }),
+        qc.invalidateQueries({ queryKey: ['procedures'] }),
+      ])
     },
   })
   const updateM = useMutation({
@@ -54,7 +57,10 @@ export function AdminProceduresPage() {
         body: JSON.stringify(body),
       }),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['adminProcedures'] })
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['adminProcedures'] }),
+        qc.invalidateQueries({ queryKey: ['procedures'] }),
+      ])
     },
   })
   const deleteM = useMutation({
@@ -64,7 +70,10 @@ export function AdminProceduresPage() {
         token: token ?? undefined,
       }),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['adminProcedures'] })
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['adminProcedures'] }),
+        qc.invalidateQueries({ queryKey: ['procedures'] }),
+      ])
     },
   })
 

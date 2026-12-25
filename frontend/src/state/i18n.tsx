@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { EN, VI } from '../i18n/messages'
-import { I18nCtx, type Locale, type TFn } from './i18nContext'
+import { I18nCtx, type I18nState, type Locale, type TFn } from './i18nContext'
 
 type Vars = Record<string, string | number>
 
@@ -25,18 +25,21 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     }
   }, [locale])
 
-  return (
-    <I18nCtx.Provider
-      value={{
-        locale,
-        setLocale: (nextLocale) => {
-          setLocale(nextLocale)
-          localStorage.setItem(LOCALE_KEY, nextLocale)
-        },
-        t,
-      }}
-    >
-      {children}
-    </I18nCtx.Provider>
+  useEffect(() => {
+    document.documentElement.lang = locale
+  }, [locale])
+
+  const value = useMemo<I18nState>(
+    () => ({
+      locale,
+      setLocale: (nextLocale) => {
+        setLocale(nextLocale)
+        localStorage.setItem(LOCALE_KEY, nextLocale)
+      },
+      t,
+    }),
+    [locale, t],
   )
+
+  return <I18nCtx.Provider value={value}>{children}</I18nCtx.Provider>
 }

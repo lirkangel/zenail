@@ -1,5 +1,7 @@
+import { Suspense } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../state/useAuth'
+import { PageFallback } from '../components/PageFallback'
 import { useI18n, useT } from '../state/useT'
 
 function NavLink({ to, label }: { to: string; label: string }) {
@@ -78,7 +80,9 @@ export function StaffLayout() {
         </div>
       </div>
 
-      <Outlet />
+      <Suspense fallback={<PageFallback />}>
+        <Outlet />
+      </Suspense>
 
       <div className="fixed bottom-0 left-0 right-0 border-t border-rose-100/90 bg-white/95 shadow-[0_-8px_30px_-12px_rgba(251,113,133,0.35)] backdrop-blur-md">
         <div className="mx-auto flex max-w-lg">

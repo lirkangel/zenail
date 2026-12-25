@@ -33,8 +33,10 @@ export function ManagerRequestsPage() {
         body: JSON.stringify({ status }),
       }),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['managerRequests'] })
-      await qc.invalidateQueries({ queryKey: ['managerAppointments'] })
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['managerRequests'] }),
+        qc.invalidateQueries({ queryKey: ['managerAppointments'] }),
+      ])
     },
   })
 
