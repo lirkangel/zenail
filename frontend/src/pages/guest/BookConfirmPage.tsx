@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiFetch, type ApiError } from '../../api/client'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
+import { Field } from '../../components/Field'
 import { Input } from '../../components/Input'
 import { Page } from '../../components/Page'
 import type { Appointment } from '../../api/types'
@@ -62,24 +63,20 @@ export function BookConfirmPage() {
             }
           })}
         >
-          <div>
-            <label className="mb-1 block text-xs font-medium text-rose-900/80">{t('common.name')}</label>
+          <Field label={t('common.name')} error={errors.client_name ? t('guest.confirm.nameRequired') : null}>
             <Input {...register('client_name', { required: true })} />
-            {errors.client_name ? (
-              <div className="mt-1 text-xs text-rose-600">{t('guest.confirm.nameRequired')}</div>
-            ) : null}
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-rose-900/80">{t('common.phone')}</label>
+          </Field>
+          <Field label={t('common.phone')} error={errors.client_phone ? t('guest.confirm.phoneRequired') : null}>
             <Input {...register('client_phone', { required: true })} />
-            {errors.client_phone ? (
-              <div className="mt-1 text-xs text-rose-600">{t('guest.confirm.phoneRequired')}</div>
-            ) : null}
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-rose-900/80">
-              {t('common.email')} <span className="font-normal opacity-60">({t('common.optional')})</span>
-            </label>
+          </Field>
+          <Field
+            label={
+              <>
+                {t('common.email')} <span className="font-normal opacity-60">({t('common.optional')})</span>
+              </>
+            }
+            error={errors.client_email ? String(errors.client_email.message) : null}
+          >
             <Input
               type="email"
               {...register('client_email', {
@@ -87,10 +84,7 @@ export function BookConfirmPage() {
                   val === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val) || t('guest.confirm.emailInvalid'),
               })}
             />
-            {errors.client_email ? (
-              <div className="mt-1 text-xs text-rose-600">{String(errors.client_email.message)}</div>
-            ) : null}
-          </div>
+          </Field>
 
           <Button className="w-full" disabled={isSubmitting} type="submit">
             {isSubmitting ? t('guest.confirm.booking') : t('guest.confirm.submit')}

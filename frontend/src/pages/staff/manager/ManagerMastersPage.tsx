@@ -13,7 +13,7 @@ export function ManagerMastersPage() {
   const { token } = useAuth()
   const q = useQuery({
     queryKey: ['managerMasters'],
-    queryFn: () => apiFetch<MasterRow[]>('/api/manager/masters', { token: token ?? undefined }),
+    queryFn: () => apiFetch<MasterRow[]>('/api/manager/masters', { token }),
   })
   const branchesQ = useQuery(branchesQuery)
   const branchNameById = new Map((branchesQ.data ?? []).map((branch) => [branch.id, branch.name]))

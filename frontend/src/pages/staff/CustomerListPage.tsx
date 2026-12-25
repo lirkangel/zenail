@@ -7,26 +7,25 @@ import { Card } from '../../components/Card'
 import { Input } from '../../components/Input'
 import { Page } from '../../components/Page'
 import { CustomerCrmSummary } from '../../components/CustomerCrmSummary'
-import { useAuth } from '../../state/useAuth'
+import { useCrmScope } from '../../state/useCrmScope'
 import { useDebouncedValue } from '../../state/useDebouncedValue'
 import { useT } from '../../state/useT'
 
 export function CustomerListPage() {
   const t = useT()
-  const { me, token } = useAuth()
+  const { prefix, token } = useCrmScope()
   const [search, setSearch] = useState('')
-  const prefix = me?.role === 'admin' ? '/api/admin' : '/api/manager'
   const query = useDebouncedValue(search.trim(), 250)
 
   const q = useQuery({
     queryKey: ['customers', prefix, query],
     queryFn: ({ signal }) =>
       apiFetch<CustomerList>(`${prefix}/customers${query ? `?q=${encodeURIComponent(query)}` : ''}`, {
-        token: token ?? undefined,
+        token,
         signal,
       }),
     placeholderData: keepPreviousData,
-    enabled: Boolean(token && me && me.role !== 'master'),
+    enabled: !!token,
   })
 
   return (
@@ -80,7 +79,6 @@ function CustomerCard({ customer, detailPath }: { customer: CustomerSummary; det
           </div>
         </div>
         <CustomerCrmSummary
-          compact
           customer={{
             id: customer.id,
             full_name: customer.full_name,

@@ -4,12 +4,10 @@ export function CustomerCrmSummary({
   customer,
   tags,
   preferences,
-  compact = false,
 }: {
   customer?: AppointmentCustomerSummary | null
   tags: CustomerTag[]
   preferences: CustomerPreference[]
-  compact?: boolean
 }) {
   if (!customer) return null
 
@@ -28,7 +26,7 @@ export function CustomerCrmSummary({
     .filter((preference) => preference.display)
 
   return (
-    <div className={['rounded-xl border border-rose-100 bg-rose-50/70 p-3', compact ? 'mt-2' : ''].join(' ')}>
+    <div className="mt-2 rounded-xl border border-rose-100 bg-rose-50/70 p-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <div className="text-sm font-semibold text-rose-950">{customer.full_name}</div>

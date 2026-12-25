@@ -18,7 +18,7 @@ export function AdminRevenuePage() {
 
   const q = useQuery({
     queryKey: ['adminRevenue', from, to],
-    queryFn: () => apiFetch<Revenue>(`/api/admin/revenue?from=${from}&to=${to}`, { token: token ?? undefined }),
+    queryFn: () => apiFetch<Revenue>(`/api/admin/revenue?from=${from}&to=${to}`, { token }),
   })
 
   return (

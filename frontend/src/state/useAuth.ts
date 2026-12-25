@@ -1,8 +1,8 @@
-import { useContext } from 'react'
+import { use } from 'react'
 import { AuthCtx } from './authContext'
 
 export function useAuth() {
-  const ctx = useContext(AuthCtx)
+  const ctx = use(AuthCtx)
   if (!ctx) throw new Error('AuthProvider missing')
   return ctx
 }

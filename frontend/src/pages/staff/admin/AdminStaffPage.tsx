@@ -6,6 +6,7 @@ import { Button } from '../../../components/Button'
 import { Card } from '../../../components/Card'
 import { Input } from '../../../components/Input'
 import { Page } from '../../../components/Page'
+import { Select } from '../../../components/Select'
 import { useAuth } from '../../../state/useAuth'
 import { useT } from '../../../state/useT'
 
@@ -30,11 +31,11 @@ export function AdminStaffPage() {
   const qc = useQueryClient()
   const q = useQuery({
     queryKey: ['adminStaff'],
-    queryFn: () => apiFetch<StaffRow[]>('/api/admin/staff', { token: token ?? undefined }),
+    queryFn: () => apiFetch<StaffRow[]>('/api/admin/staff', { token }),
   })
   const branchesQ = useQuery({
     queryKey: ['adminBranches'],
-    queryFn: () => apiFetch<BranchRow[]>('/api/admin/branches', { token: token ?? undefined }),
+    queryFn: () => apiFetch<BranchRow[]>('/api/admin/branches', { token }),
   })
   const branchNameById = new Map((branchesQ.data ?? []).map((branch) => [branch.id, branch.name]))
 
@@ -42,7 +43,7 @@ export function AdminStaffPage() {
     mutationFn: (body: unknown) =>
       apiFetch('/api/admin/staff', {
         method: 'POST',
-        token: token ?? undefined,
+        token,
         body: JSON.stringify(body),
       }),
     onSuccess: async () => {
@@ -65,7 +66,7 @@ export function AdminStaffPage() {
     }) =>
       apiFetch(`/api/admin/staff/${args.id}`, {
         method: 'PATCH',
-        token: token ?? undefined,
+        token,
         body: JSON.stringify({
           full_name: args.full_name,
           email: args.email,
@@ -115,16 +116,16 @@ export function AdminStaffPage() {
           <Input placeholder={t('placeholder.fullName')} {...register('full_name', { required: true })} />
           <Input placeholder={t('placeholder.email')} type="email" {...register('email', { required: true })} />
           <div className="flex gap-2">
-            <select
-              className="w-full rounded-xl border border-rose-200/80 bg-white/90 px-3 py-2 text-sm text-rose-950 shadow-sm"
+            <Select
+              className="w-full"
               {...register('role', { required: true })}
             >
               <option value="master">{t('role.master')}</option>
               <option value="manager">{t('role.manager')}</option>
               <option value="admin">{t('role.admin')}</option>
-            </select>
-            <select
-              className="w-full rounded-xl border border-rose-200/80 bg-white/90 px-3 py-2 text-sm text-rose-950 shadow-sm"
+            </Select>
+            <Select
+              className="w-full"
               {...register('branch_id')}
             >
               <option value="">{t('admin.staff.noBranch')}</option>
@@ -133,7 +134,7 @@ export function AdminStaffPage() {
                   {branch.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
           <Input placeholder={t('placeholder.password')} type="password" {...register('password', { required: true })} />
           <Button className="w-full" disabled={createM.isPending} type="submit">
@@ -215,17 +216,17 @@ function StaffRowCard({
           <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           <Input placeholder={t('placeholder.phone')} value={phone} onChange={(e) => setPhone(e.target.value)} />
           <div className="flex gap-2">
-            <select
-              className="w-full rounded-xl border border-rose-200/80 bg-white/90 px-3 py-2 text-sm text-rose-950 shadow-sm"
+            <Select
+              className="w-full"
               value={role}
               onChange={(e) => setRole(e.target.value as StaffRow['role'])}
             >
               <option value="master">{t('role.master')}</option>
               <option value="manager">{t('role.manager')}</option>
               <option value="admin">{t('role.admin')}</option>
-            </select>
-            <select
-              className="w-full rounded-xl border border-rose-200/80 bg-white/90 px-3 py-2 text-sm text-rose-950 shadow-sm"
+            </Select>
+            <Select
+              className="w-full"
               value={branchValue}
               onChange={(e) => setBranchValue(e.target.value)}
             >
@@ -235,7 +236,7 @@ function StaffRowCard({
                   {branch.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
           <Input
             placeholder={t('admin.staff.passwordOptional')}

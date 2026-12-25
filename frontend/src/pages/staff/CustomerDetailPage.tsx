@@ -1,7 +1,8 @@
-import { type ReactNode, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { apiFetch } from '../../api/client'
+import { preferenceDefinitionsQuery, tagDefinitionsQuery } from '../../api/queries'
 import type {
   CustomerDetail,
   CustomerPreferenceDefinition,
@@ -9,36 +10,25 @@ import type {
 } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
+import { Field } from '../../components/Field'
 import { Input } from '../../components/Input'
 import { Page } from '../../components/Page'
-import { useAuth } from '../../state/useAuth'
+import { Select } from '../../components/Select'
+import { useCrmScope } from '../../state/useCrmScope'
 import { appointmentStatusLabel, useT } from '../../state/useT'
 
 export function CustomerDetailPage() {
   const t = useT()
   const { id } = useParams()
-  const { me, token } = useAuth()
-  const prefix = me?.role === 'admin' ? '/api/admin' : '/api/manager'
-  const isAdmin = me?.role === 'admin'
+  const { prefix, token } = useCrmScope()
 
   const customerQ = useQuery({
     queryKey: ['customerDetail', prefix, id],
-    queryFn: () => apiFetch<CustomerDetail>(`${prefix}/customers/${id}`, { token: token ?? undefined }),
-    enabled: Boolean(token && id && me && me.role !== 'master'),
+    queryFn: () => apiFetch<CustomerDetail>(`${prefix}/customers/${id}`, { token }),
+    enabled: Boolean(token && id),
   })
-  const tagDefsQ = useQuery({
-    queryKey: ['customerTagDefinitions', prefix],
-    queryFn: () => apiFetch<CustomerTagDefinition[]>(`${prefix}/customer-tag-definitions`, { token: token ?? undefined }),
-    enabled: Boolean(token && me && me.role !== 'master'),
-  })
-  const prefDefsQ = useQuery({
-    queryKey: ['customerPreferenceDefinitions', prefix],
-    queryFn: () =>
-      apiFetch<CustomerPreferenceDefinition[]>(`${prefix}/customer-preference-definitions`, {
-        token: token ?? undefined,
-      }),
-    enabled: Boolean(token && me && me.role !== 'master'),
-  })
+  const tagDefsQ = useQuery(tagDefinitionsQuery(prefix, token))
+  const prefDefsQ = useQuery(preferenceDefinitionsQuery(prefix, token))
 
   return (
     <Page title={customerQ.data?.full_name ?? t('customers.detailTitle')} subtitle={t('customers.detailSubtitle')}>
@@ -48,11 +38,8 @@ export function CustomerDetailPage() {
         <CustomerEditor
           key={customerQ.data.id}
           customer={customerQ.data}
-          isAdmin={Boolean(isAdmin)}
-          prefix={prefix}
           prefDefs={prefDefsQ.data}
           tagDefs={tagDefsQ.data ?? []}
-          token={token ?? undefined}
         />
       ) : null}
     </Page>
@@ -63,18 +50,13 @@ function CustomerEditor({
   customer,
   tagDefs,
   prefDefs,
-  prefix,
-  token,
-  isAdmin,
 }: {
   customer: CustomerDetail
   tagDefs: CustomerTagDefinition[]
   prefDefs: CustomerPreferenceDefinition[] | undefined
-  prefix: string
-  token?: string
-  isAdmin: boolean
 }) {
   const t = useT()
+  const { isAdmin, prefix, token } = useCrmScope()
   const qc = useQueryClient()
   const catalogPath = isAdmin ? '/staff/admin/customer-catalog' : '/staff/customer-catalog'
 
@@ -229,8 +211,8 @@ function CustomerEditor({
                   {t('customers.preferenceEnabled')}
                 </label>
               ) : definition.value_type === 'single_select' ? (
-                <select
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
+                <Select
+                  className="w-full"
                   value={typeof preferenceValues[definition.id] === 'string' ? String(preferenceValues[definition.id]) : ''}
                   onChange={(e) =>
                     setPreferenceValues((current) => ({
@@ -245,7 +227,7 @@ function CustomerEditor({
                       {option}
                     </option>
                   ))}
-                </select>
+                </Select>
               ) : (
                 <Input
                   value={typeof preferenceValues[definition.id] === 'string' ? String(preferenceValues[definition.id]) : ''}
@@ -281,15 +263,6 @@ function CustomerEditor({
           </Card>
         ))}
       </div>
-    </div>
-  )
-}
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div>
-      <div className="mb-1 text-[11px] font-medium text-rose-900/75">{label}</div>
-      {children}
     </div>
   )
 }

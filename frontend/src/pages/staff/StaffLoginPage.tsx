@@ -2,6 +2,7 @@ import { useForm } from 'react-hook-form'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
+import { Field } from '../../components/Field'
 import { Input } from '../../components/Input'
 import { Page } from '../../components/Page'
 import { useAuth } from '../../state/useAuth'
@@ -37,27 +38,17 @@ export function StaffLoginPage() {
             }
           })}
         >
-          <div>
-            <label className="mb-1 block text-xs font-medium text-rose-900">{t('staff.login.emailLabel')}</label>
+          <Field label={t('staff.login.emailLabel')} error={errors.email ? t('staff.login.emailRequired') : null}>
             <Input type="text" autoComplete="email" {...register('email', { required: true })} />
-            {errors.email ? (
-              <div className="mt-1 text-xs text-rose-600">{t('staff.login.emailRequired')}</div>
-            ) : null}
-          </div>
+          </Field>
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-rose-900">{t('staff.login.passwordLabel')}</label>
+          <Field label={t('staff.login.passwordLabel')} error={errors.password ? errors.password.message ?? t('staff.login.passwordRequired') : null}>
             <Input
               type="password"
               autoComplete="current-password"
               {...register('password', { required: true })}
             />
-            {errors.password ? (
-              <div className="mt-1 text-xs text-rose-600">
-                {errors.password.message ?? t('staff.login.passwordRequired')}
-              </div>
-            ) : null}
-          </div>
+          </Field>
 
           <Button className="w-full" disabled={isSubmitting} type="submit">
             {isSubmitting ? t('staff.login.signingIn') : t('staff.login.signIn')}

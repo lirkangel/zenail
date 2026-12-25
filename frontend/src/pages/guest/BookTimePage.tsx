@@ -1,10 +1,11 @@
-import { addDays, format, startOfDay } from 'date-fns'
+import { format, startOfDay } from 'date-fns'
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../../api/client'
 import type { Availability } from '../../api/types'
 import { Card } from '../../components/Card'
+import { DayNavigator } from '../../components/DayNavigator'
 import { Page } from '../../components/Page'
 import { getGuestBookingDraft, saveGuestBookingDraft } from '../../state/booking'
 import { useT } from '../../state/useT'
@@ -33,7 +34,6 @@ export function BookTimePage() {
     return Number.isNaN(parsed.getTime()) ? today : parsed
   })
   const dayStr = useMemo(() => format(day, 'yyyy-MM-dd'), [day])
-  const isToday = format(day, 'yyyy-MM-dd') <= format(today, 'yyyy-MM-dd')
   const selectedStartTime =
     rememberedDraft &&
     rememberedDraft.branch_id === branchId &&
@@ -85,26 +85,7 @@ export function BookTimePage() {
         <div className="text-sm text-rose-700">{t('guest.time.missing')}</div>
       ) : null}
 
-      <div className="mb-3 flex gap-2">
-        <button
-          type="button"
-          disabled={isToday}
-          className="rounded-xl border border-rose-200 bg-white/90 px-3 py-2 text-xs font-medium text-rose-800 shadow-sm disabled:opacity-40"
-          onClick={() => setSelectedDay(addDays(day, -1))}
-        >
-          {t('common.prev')}
-        </button>
-        <div className="flex-1 rounded-xl border border-rose-200 bg-white/90 px-3 py-2 text-center text-xs font-medium text-rose-900 shadow-sm">
-          {dayStr}
-        </div>
-        <button
-          type="button"
-          className="rounded-xl border border-rose-200 bg-white/90 px-3 py-2 text-xs font-medium text-rose-800 shadow-sm"
-          onClick={() => setSelectedDay(addDays(day, 1))}
-        >
-          {t('common.next')}
-        </button>
-      </div>
+      <DayNavigator day={day} minDay={today} onChange={setSelectedDay} />
 
       {q.isLoading ? <div className="text-sm text-rose-800/80">{t('guest.time.loading')}</div> : null}
       {q.isError ? <div className="text-sm text-rose-700">{t('guest.time.error')}</div> : null}

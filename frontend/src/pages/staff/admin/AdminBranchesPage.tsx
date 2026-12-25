@@ -29,14 +29,14 @@ export function AdminBranchesPage() {
   const qc = useQueryClient()
   const q = useQuery({
     queryKey: ['adminBranches'],
-    queryFn: () => apiFetch<BranchRow[]>('/api/admin/branches', { token: token ?? undefined }),
+    queryFn: () => apiFetch<BranchRow[]>('/api/admin/branches', { token }),
   })
 
   const createM = useMutation({
     mutationFn: (body: unknown) =>
       apiFetch('/api/admin/branches', {
         method: 'POST',
-        token: token ?? undefined,
+        token,
         body: JSON.stringify(body),
       }),
     onSuccess: async () => {
@@ -79,28 +79,29 @@ export function AdminBranchesPage() {
 
       <div className="space-y-3">
         {(q.data ?? []).map((b) => (
-          <BranchCard key={b.id} branch={b} token={token} />
+          <BranchCard key={b.id} branch={b} />
         ))}
       </div>
     </Page>
   )
 }
 
-function BranchCard({ branch, token }: { branch: BranchRow; token: string | null }) {
+function BranchCard({ branch }: { branch: BranchRow }) {
   const t = useT()
+  const { token } = useAuth()
   const qc = useQueryClient()
   const q = useQuery({
     queryKey: ['nonWorkingDays', branch.id],
     queryFn: () =>
       apiFetch<NonWorkingDay[]>(`/api/admin/branches/${branch.id}/non-working-days`, {
-        token: token ?? undefined,
+        token,
       }),
   })
   const createM = useMutation({
     mutationFn: (body: unknown) =>
       apiFetch(`/api/admin/branches/${branch.id}/non-working-days`, {
         method: 'POST',
-        token: token ?? undefined,
+        token,
         body: JSON.stringify(body),
       }),
     onSuccess: async () => {
@@ -111,7 +112,7 @@ function BranchCard({ branch, token }: { branch: BranchRow; token: string | null
     mutationFn: (dayId: number) =>
       apiFetch(`/api/admin/branches/${branch.id}/non-working-days/${dayId}`, {
         method: 'DELETE',
-        token: token ?? undefined,
+        token,
       }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ['nonWorkingDays', branch.id] })

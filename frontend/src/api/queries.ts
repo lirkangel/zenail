@@ -1,6 +1,12 @@
 import { queryOptions } from '@tanstack/react-query'
 import { apiFetch } from './client'
-import type { Branch, Master, Procedure } from './types'
+import type {
+  Branch,
+  CustomerPreferenceDefinition,
+  CustomerTagDefinition,
+  Master,
+  Procedure,
+} from './types'
 
 /** Branches, masters and procedures rarely change; admin edits invalidate them. */
 const REFERENCE_STALE_MS = 60_000
@@ -25,4 +31,20 @@ export const masterProceduresQuery = (masterId: string | null) =>
     enabled: !!masterId,
     queryFn: () => apiFetch<Procedure[]>(`/api/masters/${masterId}/procedures`),
     staleTime: REFERENCE_STALE_MS,
+  })
+
+// Definitions stay always-fresh: saving a customer drops values whose definition is missing here.
+export const tagDefinitionsQuery = (prefix: string, token: string | null) =>
+  queryOptions({
+    queryKey: ['customerTagDefinitions', prefix],
+    enabled: !!token,
+    queryFn: () => apiFetch<CustomerTagDefinition[]>(`${prefix}/customer-tag-definitions`, { token }),
+  })
+
+export const preferenceDefinitionsQuery = (prefix: string, token: string | null) =>
+  queryOptions({
+    queryKey: ['customerPreferenceDefinitions', prefix],
+    enabled: !!token,
+    queryFn: () =>
+      apiFetch<CustomerPreferenceDefinition[]>(`${prefix}/customer-preference-definitions`, { token }),
   })
