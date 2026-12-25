@@ -1,19 +1,19 @@
 import { useQuery } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { apiFetch } from '../../api/client'
-import type { Appointment, Branch } from '../../api/types'
+import { branchesQuery } from '../../api/queries'
+import type { Appointment } from '../../api/types'
 import { Card } from '../../components/Card'
 import { Page } from '../../components/Page'
 import { appointmentStatusLabel, useT } from '../../state/useT'
 import { getLastBooking } from '../../state/booking'
+import { preloadBookingSteps } from './bookingSteps'
 
 export function BookBranchPage() {
   const t = useT()
   const lastBooking = getLastBooking()
-  const q = useQuery({
-    queryKey: ['branches'],
-    queryFn: () => apiFetch<Branch[]>('/api/branches'),
-  })
+  const q = useQuery(branchesQuery)
   const lastQ = useQuery({
     queryKey: ['lastBooking', lastBooking?.booking_reference],
     enabled: !!lastBooking,
@@ -22,6 +22,11 @@ export function BookBranchPage() {
         `/api/appointments/by-reference/${encodeURIComponent(lastBooking!.booking_reference)}`,
       ),
   })
+
+  const branchesLoaded = q.isSuccess
+  useEffect(() => {
+    if (branchesLoaded) preloadBookingSteps()
+  }, [branchesLoaded])
 
   return (
     <Page title={t('guest.branch.title')} subtitle={t('guest.branch.subtitle')}>

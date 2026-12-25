@@ -1,24 +1,21 @@
 import { useQuery } from '@tanstack/react-query'
 import { apiFetch } from '../../../api/client'
+import { branchesQuery } from '../../../api/queries'
 import { Card } from '../../../components/Card'
 import { Page } from '../../../components/Page'
 import { useAuth } from '../../../state/useAuth'
 import { useT } from '../../../state/useT'
 
 type MasterRow = { id: number; full_name: string; branch_id: number | null }
-type BranchRow = { id: number; name: string }
 
 export function ManagerMastersPage() {
   const t = useT()
   const { token } = useAuth()
   const q = useQuery({
     queryKey: ['managerMasters'],
-    queryFn: () => apiFetch<MasterRow[]>('/api/manager/masters', { token: token ?? undefined }),
+    queryFn: () => apiFetch<MasterRow[]>('/api/manager/masters', { token }),
   })
-  const branchesQ = useQuery({
-    queryKey: ['managerBranches'],
-    queryFn: () => apiFetch<BranchRow[]>('/api/branches'),
-  })
+  const branchesQ = useQuery(branchesQuery)
   const branchNameById = new Map((branchesQ.data ?? []).map((branch) => [branch.id, branch.name]))
 
   return (

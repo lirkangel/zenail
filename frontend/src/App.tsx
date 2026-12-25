@@ -1,30 +1,73 @@
+import { Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { RequireRole, RequireStaff } from './state/auth.tsx'
 import { GuestLayout } from './layouts/GuestLayout.tsx'
-import { StaffLayout } from './layouts/StaffLayout.tsx'
 import { BookBranchPage } from './pages/guest/BookBranchPage.tsx'
-import { BookConfirmPage } from './pages/guest/BookConfirmPage.tsx'
-import { BookMasterPage } from './pages/guest/BookMasterPage.tsx'
-import { BookProcedurePage } from './pages/guest/BookProcedurePage.tsx'
-import { BookSuccessPage } from './pages/guest/BookSuccessPage.tsx'
-import { BookTimePage } from './pages/guest/BookTimePage.tsx'
-import { StaffLoginPage } from './pages/staff/StaffLoginPage.tsx'
+import {
+  loadBookConfirm,
+  loadBookMaster,
+  loadBookProcedure,
+  loadBookSuccess,
+  loadBookTime,
+} from './pages/guest/bookingSteps.ts'
 import { StaffHomeRedirect } from './pages/staff/StaffHomeRedirect.tsx'
-import { StaffAccountPage } from './pages/staff/StaffAccountPage.tsx'
-import { CustomerCatalogPage } from './pages/staff/CustomerCatalogPage.tsx'
-import { CustomerDetailPage } from './pages/staff/CustomerDetailPage.tsx'
-import { CustomerListPage } from './pages/staff/CustomerListPage.tsx'
-import { MasterSchedulePage } from './pages/staff/master/MasterSchedulePage.tsx'
-import { MasterAppointmentPage } from './pages/staff/master/MasterAppointmentPage.tsx'
-import { ManagerDashboardPage } from './pages/staff/manager/ManagerDashboardPage.tsx'
-import { ManagerAppointmentsPage } from './pages/staff/manager/ManagerAppointmentsPage.tsx'
-import { ManagerMastersPage } from './pages/staff/manager/ManagerMastersPage.tsx'
-import { ManagerRequestsPage } from './pages/staff/manager/ManagerRequestsPage.tsx'
-import { ManagerRevenuePage } from './pages/staff/manager/ManagerRevenuePage.tsx'
-import { AdminBranchesPage } from './pages/staff/admin/AdminBranchesPage.tsx'
-import { AdminProceduresPage } from './pages/staff/admin/AdminProceduresPage.tsx'
-import { AdminStaffPage } from './pages/staff/admin/AdminStaffPage.tsx'
-import { AdminRevenuePage } from './pages/staff/admin/AdminRevenuePage.tsx'
+import { lazyPage } from './lazyPage.ts'
+
+const BookMasterPage = lazyPage(loadBookMaster)
+const BookProcedurePage = lazyPage(loadBookProcedure)
+const BookTimePage = lazyPage(loadBookTime)
+const BookConfirmPage = lazyPage(loadBookConfirm)
+const BookSuccessPage = lazyPage(loadBookSuccess)
+
+const StaffLayout = lazyPage(() => import('./layouts/StaffLayout.tsx').then((m) => m.StaffLayout))
+const StaffLoginPage = lazyPage(() =>
+  import('./pages/staff/StaffLoginPage.tsx').then((m) => m.StaffLoginPage),
+)
+const StaffAccountPage = lazyPage(() =>
+  import('./pages/staff/StaffAccountPage.tsx').then((m) => m.StaffAccountPage),
+)
+const CustomerCatalogPage = lazyPage(() =>
+  import('./pages/staff/CustomerCatalogPage.tsx').then((m) => m.CustomerCatalogPage),
+)
+const CustomerDetailPage = lazyPage(() =>
+  import('./pages/staff/CustomerDetailPage.tsx').then((m) => m.CustomerDetailPage),
+)
+const CustomerListPage = lazyPage(() =>
+  import('./pages/staff/CustomerListPage.tsx').then((m) => m.CustomerListPage),
+)
+const MasterSchedulePage = lazyPage(() =>
+  import('./pages/staff/master/MasterSchedulePage.tsx').then((m) => m.MasterSchedulePage),
+)
+const MasterAppointmentPage = lazyPage(() =>
+  import('./pages/staff/master/MasterAppointmentPage.tsx').then((m) => m.MasterAppointmentPage),
+)
+const ManagerDashboardPage = lazyPage(() =>
+  import('./pages/staff/manager/ManagerDashboardPage.tsx').then((m) => m.ManagerDashboardPage),
+)
+const ManagerAppointmentsPage = lazyPage(() =>
+  import('./pages/staff/manager/ManagerAppointmentsPage.tsx').then((m) => m.ManagerAppointmentsPage),
+)
+const ManagerMastersPage = lazyPage(() =>
+  import('./pages/staff/manager/ManagerMastersPage.tsx').then((m) => m.ManagerMastersPage),
+)
+const ManagerRequestsPage = lazyPage(() =>
+  import('./pages/staff/manager/ManagerRequestsPage.tsx').then((m) => m.ManagerRequestsPage),
+)
+const ManagerRevenuePage = lazyPage(() =>
+  import('./pages/staff/manager/ManagerRevenuePage.tsx').then((m) => m.ManagerRevenuePage),
+)
+const AdminBranchesPage = lazyPage(() =>
+  import('./pages/staff/admin/AdminBranchesPage.tsx').then((m) => m.AdminBranchesPage),
+)
+const AdminProceduresPage = lazyPage(() =>
+  import('./pages/staff/admin/AdminProceduresPage.tsx').then((m) => m.AdminProceduresPage),
+)
+const AdminStaffPage = lazyPage(() =>
+  import('./pages/staff/admin/AdminStaffPage.tsx').then((m) => m.AdminStaffPage),
+)
+const AdminRevenuePage = lazyPage(() =>
+  import('./pages/staff/admin/AdminRevenuePage.tsx').then((m) => m.AdminRevenuePage),
+)
 
 function App() {
   return (
@@ -40,11 +83,20 @@ function App() {
         <Route path="/book/success" element={<BookSuccessPage />} />
       </Route>
 
-      <Route path="/staff/login" element={<StaffLoginPage />} />
+      <Route
+        path="/staff/login"
+        element={
+          <Suspense fallback={null}>
+            <StaffLoginPage />
+          </Suspense>
+        }
+      />
       <Route
         element={
           <RequireStaff>
-            <StaffLayout />
+            <Suspense fallback={null}>
+              <StaffLayout />
+            </Suspense>
           </RequireStaff>
         }
       >

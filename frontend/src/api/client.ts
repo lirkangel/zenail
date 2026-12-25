@@ -26,7 +26,7 @@ function buildApiUrl(path: string): string {
 
 export async function apiFetch<T>(
   path: string,
-  opts: RequestInit & { token?: string } = {},
+  opts: RequestInit & { token?: string | null } = {},
 ): Promise<T> {
   const { token, headers, ...rest } = opts
   const res = await fetch(buildApiUrl(path), {

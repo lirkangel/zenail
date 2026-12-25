@@ -1,4 +1,4 @@
-import { useForm } from 'react-hook-form'
+import { useForm, type UseFormRegister } from 'react-hook-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiFetch } from '../../../api/client'
 import { Button } from '../../../components/Button'
@@ -32,40 +32,39 @@ export function AdminProceduresPage() {
   const qc = useQueryClient()
   const q = useQuery({
     queryKey: ['adminProcedures'],
-    queryFn: () => apiFetch<ProcRow[]>('/api/admin/procedures', { token: token ?? undefined }),
+    queryFn: () => apiFetch<ProcRow[]>('/api/admin/procedures', { token }),
   })
 
+  const refresh = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: ['adminProcedures'] }),
+      qc.invalidateQueries({ queryKey: ['procedures'] }),
+    ])
   const createM = useMutation({
     mutationFn: (body: unknown) =>
       apiFetch('/api/admin/procedures', {
         method: 'POST',
-        token: token ?? undefined,
+        token,
         body: JSON.stringify(body),
       }),
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['adminProcedures'] })
-    },
+    onSuccess: refresh,
   })
   const updateM = useMutation({
     mutationFn: ({ id, body }: { id: number; body: unknown }) =>
       apiFetch(`/api/admin/procedures/${id}`, {
         method: 'PATCH',
-        token: token ?? undefined,
+        token,
         body: JSON.stringify(body),
       }),
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['adminProcedures'] })
-    },
+    onSuccess: refresh,
   })
   const deleteM = useMutation({
     mutationFn: (id: number) =>
       apiFetch(`/api/admin/procedures/${id}`, {
         method: 'DELETE',
-        token: token ?? undefined,
+        token,
       }),
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['adminProcedures'] })
-    },
+    onSuccess: refresh,
   })
 
   const { register, handleSubmit, reset } = useForm<ProcedureForm>({
@@ -83,17 +82,7 @@ export function AdminProceduresPage() {
           })}
         >
           <div className="text-sm font-semibold text-rose-950">{t('admin.procedures.add')}</div>
-          <Input placeholder={t('placeholder.name')} {...register('name', { required: true })} />
-          <Input placeholder={t('placeholder.category')} {...register('category')} />
-          <Input placeholder={t('placeholder.description')} {...register('description')} />
-          <div className="flex gap-2">
-            <Input
-              placeholder={t('placeholder.duration')}
-              type="number"
-              {...register('duration_minutes', { valueAsNumber: true, required: true })}
-            />
-            <Input placeholder={t('placeholder.price')} {...register('price', { required: true })} />
-          </div>
+          <ProcedureFields register={register} />
           <Button className="w-full" disabled={createM.isPending} type="submit">
             {createM.isPending ? t('common.saving') : t('admin.procedures.create')}
           </Button>
@@ -112,6 +101,25 @@ export function AdminProceduresPage() {
         ))}
       </div>
     </Page>
+  )
+}
+
+function ProcedureFields({ register }: { register: UseFormRegister<ProcedureForm> }) {
+  const t = useT()
+  return (
+    <>
+      <Input placeholder={t('placeholder.name')} {...register('name', { required: true })} />
+      <Input placeholder={t('placeholder.category')} {...register('category')} />
+      <Input placeholder={t('placeholder.description')} {...register('description')} />
+      <div className="flex gap-2">
+        <Input
+          placeholder={t('placeholder.duration')}
+          type="number"
+          {...register('duration_minutes', { valueAsNumber: true, required: true })}
+        />
+        <Input placeholder={t('placeholder.price')} {...register('price', { required: true })} />
+      </div>
+    </>
   )
 }
 
@@ -148,17 +156,7 @@ function ProcedureEditor({
             {procedure.is_active ? t('admin.procedures.active') : t('admin.procedures.removed')}
           </div>
         </div>
-        <Input placeholder={t('placeholder.name')} {...register('name', { required: true })} />
-        <Input placeholder={t('placeholder.category')} {...register('category')} />
-        <Input placeholder={t('placeholder.description')} {...register('description')} />
-        <div className="flex gap-2">
-          <Input
-            placeholder={t('placeholder.duration')}
-            type="number"
-            {...register('duration_minutes', { valueAsNumber: true, required: true })}
-          />
-          <Input placeholder={t('placeholder.price')} {...register('price', { required: true })} />
-        </div>
+        <ProcedureFields register={register} />
         <div className="flex gap-2">
           <Button className="flex-1" disabled={pending} type="submit">
             {t('common.save')}

@@ -22,19 +22,21 @@ export function ManagerRequestsPage() {
 
   const q = useQuery({
     queryKey: ['managerRequests'],
-    queryFn: () => apiFetch<ReqRow[]>('/api/manager/reschedule-requests', { token: token ?? undefined }),
+    queryFn: () => apiFetch<ReqRow[]>('/api/manager/reschedule-requests', { token }),
   })
 
   const decide = useMutation({
     mutationFn: ({ id, status }: { id: number; status: 'approved' | 'rejected' }) =>
       apiFetch(`/api/manager/reschedule-requests/${id}`, {
         method: 'PATCH',
-        token: token ?? undefined,
+        token,
         body: JSON.stringify({ status }),
       }),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['managerRequests'] })
-      await qc.invalidateQueries({ queryKey: ['managerAppointments'] })
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['managerRequests'] }),
+        qc.invalidateQueries({ queryKey: ['managerAppointments'] }),
+      ])
     },
   })
 

@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
-import { apiFetch } from '../../api/client'
-import type { Master } from '../../api/types'
+import { branchMastersQuery } from '../../api/queries'
 import { Card } from '../../components/Card'
 import { Page } from '../../components/Page'
 import { useT } from '../../state/useT'
@@ -10,11 +9,7 @@ export function BookMasterPage() {
   const t = useT()
   const [sp] = useSearchParams()
   const branchId = sp.get('branch')
-  const q = useQuery({
-    queryKey: ['masters', branchId],
-    enabled: !!branchId,
-    queryFn: () => apiFetch<Master[]>(`/api/branches/${branchId}/masters`),
-  })
+  const q = useQuery(branchMastersQuery(branchId))
 
   return (
     <Page title={t('guest.master.title')} subtitle={t('guest.master.subtitle')}>

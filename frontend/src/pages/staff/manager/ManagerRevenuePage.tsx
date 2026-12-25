@@ -17,7 +17,7 @@ export function ManagerRevenuePage() {
 
   const q = useQuery({
     queryKey: ['managerRevenue', from, to],
-    queryFn: () => apiFetch<Revenue>(`/api/manager/revenue?from=${from}&to=${to}`, { token: token ?? undefined }),
+    queryFn: () => apiFetch<Revenue>(`/api/manager/revenue?from=${from}&to=${to}`, { token }),
   })
 
   return (

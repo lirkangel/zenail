@@ -6,8 +6,10 @@ import type { Appointment } from '../../../api/types'
 import { Button } from '../../../components/Button'
 import { Card } from '../../../components/Card'
 import { CustomerCrmSummary } from '../../../components/CustomerCrmSummary'
+import { Field } from '../../../components/Field'
 import { Input } from '../../../components/Input'
 import { Page } from '../../../components/Page'
+import { toDateTimeLocal } from '../../../lib/dateTime'
 import { useAuth } from '../../../state/useAuth'
 import { appointmentStatusLabel, useT } from '../../../state/useT'
 
@@ -24,14 +26,14 @@ export function MasterAppointmentPage() {
     queryKey: ['masterAppointment', id],
     enabled: !!id,
     queryFn: () =>
-      apiFetch<Appointment>(`/api/master/appointments/${id}`, { token: token ?? undefined }),
+      apiFetch<Appointment>(`/api/master/appointments/${id}`, { token }),
   })
 
   const m = useMutation({
     mutationFn: (v: FormValues) =>
       apiFetch(`/api/master/reschedule-requests`, {
         method: 'POST',
-        token: token ?? undefined,
+        token,
         body: JSON.stringify({
           appointment_id: Number(id),
           proposed_start_time: new Date(v.proposed_start_time).toISOString(),
@@ -81,7 +83,6 @@ export function MasterAppointmentPage() {
               {appointmentStatusLabel(t, apptQ.data.status)}
             </div>
             <CustomerCrmSummary
-              compact
               customer={apptQ.data.customer_summary}
               preferences={apptQ.data.customer_preferences}
               tags={apptQ.data.customer_tags}
@@ -99,14 +100,12 @@ export function MasterAppointmentPage() {
             await m.mutateAsync(v)
           })}
         >
-          <div>
-            <label className="mb-1 block text-xs font-medium text-rose-900">{t('master.appt.proposedLabel')}</label>
+          <Field label={t('master.appt.proposedLabel')}>
             <Input type="datetime-local" {...register('proposed_start_time', { required: true })} />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-rose-900">{t('master.appt.reasonLabel')}</label>
+          </Field>
+          <Field label={t('master.appt.reasonLabel')}>
             <Input {...register('reason')} />
-          </div>
+          </Field>
           <Button className="w-full" disabled={m.isPending} type="submit">
             {m.isPending ? t('master.appt.sending') : t('master.appt.submit')}
           </Button>
@@ -116,10 +115,4 @@ export function MasterAppointmentPage() {
       </Card>
     </Page>
   )
-}
-
-function toDateTimeLocal(value: string) {
-  const date = new Date(value)
-  const offsetMs = date.getTimezoneOffset() * 60_000
-  return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16)
 }

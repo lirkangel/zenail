@@ -1,6 +1,9 @@
+import { Suspense } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../state/useAuth'
-import { useI18n, useT } from '../state/useT'
+import { LocaleToggle } from '../components/LocaleToggle'
+import { PageFallback } from '../components/PageFallback'
+import { useT } from '../state/useT'
 
 function NavLink({ to, label }: { to: string; label: string }) {
   const loc = useLocation()
@@ -20,7 +23,6 @@ function NavLink({ to, label }: { to: string; label: string }) {
 
 export function StaffLayout() {
   const t = useT()
-  const { locale, setLocale } = useI18n()
   const { me, logout } = useAuth()
   const role = me?.role
 
@@ -60,13 +62,7 @@ export function StaffLayout() {
             {t('staff.layout.title')}
           </div>
           <div className="flex items-center gap-3">
-            <button
-              className="text-[11px] font-semibold uppercase tracking-[0.16em] text-rose-700 hover:text-rose-900"
-              type="button"
-              onClick={() => setLocale(locale === 'vi' ? 'en' : 'vi')}
-            >
-              {locale === 'vi' ? 'EN' : 'VI'}
-            </button>
+            <LocaleToggle />
             <button
               onClick={logout}
               className="text-xs font-medium text-rose-700 hover:text-rose-900"
@@ -78,7 +74,9 @@ export function StaffLayout() {
         </div>
       </div>
 
-      <Outlet />
+      <Suspense fallback={<PageFallback />}>
+        <Outlet />
+      </Suspense>
 
       <div className="fixed bottom-0 left-0 right-0 border-t border-rose-100/90 bg-white/95 shadow-[0_-8px_30px_-12px_rgba(251,113,133,0.35)] backdrop-blur-md">
         <div className="mx-auto flex max-w-lg">

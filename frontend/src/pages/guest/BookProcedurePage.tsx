@@ -1,8 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { apiFetch } from '../../api/client'
-import type { Procedure } from '../../api/types'
+import { masterProceduresQuery } from '../../api/queries'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { Page } from '../../components/Page'
@@ -14,37 +12,23 @@ export function BookProcedurePage() {
   const [sp, setSp] = useSearchParams()
   const branchId = sp.get('branch')
   const masterId = sp.get('master')
-  const selectedIds = useMemo(() => {
-    const raw = sp.get('procedures') ?? sp.get('procedure') ?? ''
-    return raw
-      .split(',')
-      .map((value) => Number(value))
-      .filter((value) => Number.isInteger(value) && value > 0)
-  }, [sp])
-  const q = useQuery({
-    queryKey: ['procedures', masterId],
-    enabled: !!masterId,
-    queryFn: () => apiFetch<Procedure[]>(`/api/masters/${masterId}/procedures`),
-  })
-  const selected = useMemo(
-    () => (q.data ?? []).filter((p) => selectedIds.includes(p.id)),
-    [q.data, selectedIds],
-  )
+  const selectedIds = (sp.get('procedures') ?? sp.get('procedure') ?? '')
+    .split(',')
+    .map((value) => Number(value))
+    .filter((value) => Number.isInteger(value) && value > 0)
+  const q = useQuery(masterProceduresQuery(masterId))
+  const selected = (q.data ?? []).filter((p) => selectedIds.includes(p.id))
   const totalPrice = selected.reduce((sum, p) => sum + Number(p.price), 0)
   const totalDuration = selected.reduce((sum, p) => sum + p.duration_minutes, 0)
   const selectedProceduresParam = selectedIds.join(',')
-  const rememberedDay = useMemo(() => {
-    const draft = getGuestBookingDraft()
-    if (!draft || !branchId || !masterId) return null
-    if (
-      draft.branch_id !== branchId ||
-      draft.master_id !== masterId ||
-      draft.procedures !== selectedProceduresParam
-    ) {
-      return null
-    }
-    return draft.day
-  }, [branchId, masterId, selectedProceduresParam])
+  const draft = getGuestBookingDraft()
+  const rememberedDay =
+    draft &&
+    draft.branch_id === branchId &&
+    draft.master_id === masterId &&
+    draft.procedures === selectedProceduresParam
+      ? draft.day
+      : null
 
   const toggleProcedure = (procedureId: number) => {
     const nextIds = selectedIds.includes(procedureId)
