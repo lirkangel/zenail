@@ -151,7 +151,7 @@ export function AdminStaffPage() {
             branchName={s.branch_id ? (branchNameById.get(s.branch_id) ?? `#${s.branch_id}`) : t('admin.staff.noBranch')}
             branches={branchesQ.data ?? []}
             pending={updateM.isPending}
-            onSave={(body) => updateM.mutate({ id: s.id, ...body })}
+            onSave={(body) => updateM.mutateAsync({ id: s.id, ...body })}
           />
         ))}
       </div>
@@ -172,13 +172,13 @@ function StaffRowCard({
   pending: boolean
   onSave: (body: {
     full_name: string
-    email: string
+    email?: string
     phone: string | null
     role: 'master' | 'manager' | 'admin'
     branch_id: number | null
     is_active: boolean
     password?: string
-  }) => void
+  }) => Promise<unknown>
 }) {
   const t = useT()
   const [isEditing, setIsEditing] = useState(false)
@@ -189,6 +189,7 @@ function StaffRowCard({
   const [branchValue, setBranchValue] = useState(row.branch_id?.toString() ?? '')
   const [isActive, setIsActive] = useState(row.is_active)
   const [password, setPassword] = useState('')
+  const [saveFailed, setSaveFailed] = useState(false)
 
   return (
     <Card className="transition hover:border-rose-200 hover:shadow-studio">
@@ -248,22 +249,33 @@ function StaffRowCard({
             <input checked={isActive} type="checkbox" onChange={(e) => setIsActive(e.target.checked)} />
             <span>{t('admin.staff.activeToggle')}</span>
           </label>
+          {saveFailed ? (
+            <div role="alert" className="text-xs font-medium text-red-700">
+              {t('staff.account.saveError')}
+            </div>
+          ) : null}
           <div className="flex gap-2">
             <Button
               type="button"
               disabled={pending}
-              onClick={() => {
-                onSave({
-                  full_name: fullName.trim(),
-                  email: email.trim(),
-                  phone: phone.trim() || null,
-                  role,
-                  branch_id: branchValue.trim() ? Number(branchValue.trim()) : null,
-                  is_active: isActive,
-                  ...(password.trim() ? { password: password.trim() } : {}),
-                })
-                setIsEditing(false)
-                setPassword('')
+              onClick={async () => {
+                setSaveFailed(false)
+                try {
+                  await onSave({
+                    full_name: fullName.trim(),
+                    // The server rejects reserved domains such as .local, so leave an unchanged address out.
+                    ...(email.trim() !== row.email ? { email: email.trim() } : {}),
+                    phone: phone.trim() || null,
+                    role,
+                    branch_id: branchValue.trim() ? Number(branchValue.trim()) : null,
+                    is_active: isActive,
+                    ...(password.trim() ? { password: password.trim() } : {}),
+                  })
+                  setIsEditing(false)
+                  setPassword('')
+                } catch {
+                  setSaveFailed(true)
+                }
               }}
             >
               {pending ? t('common.saving') : t('common.save')}
@@ -273,6 +285,7 @@ function StaffRowCard({
               variant="secondary"
               onClick={() => {
                 setIsEditing(false)
+                setSaveFailed(false)
                 setFullName(row.full_name)
                 setEmail(row.email)
                 setPhone(row.phone ?? '')
