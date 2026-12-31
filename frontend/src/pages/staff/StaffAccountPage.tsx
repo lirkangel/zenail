@@ -46,7 +46,8 @@ export function StaffAccountPage() {
                 token,
                 body: JSON.stringify({
                   full_name: values.full_name.trim(),
-                  email: values.email.trim(),
+                  // The server rejects reserved domains such as .local, so leave an unchanged address out.
+                  ...(values.email.trim() !== me?.email ? { email: values.email.trim() } : {}),
                   phone: values.phone.trim() || null,
                   ...(values.password.trim() ? { password: values.password.trim() } : {}),
                 }),
