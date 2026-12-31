@@ -55,7 +55,7 @@ export function BookBranchPage() {
       ) : null}
       <div className="space-y-5">
         {(q.data ?? []).map((b) => (
-          <Link key={b.id} to={`/book/master?branch=${b.id}`} className="block">
+          <Link key={b.id} to={`/book/procedure?branch=${b.id}`} className="block">
             <Card className="p-6 transition hover:-translate-y-0.5 hover:border-rose-300 hover:shadow-studio">
               <div className="text-sm font-semibold text-rose-950">{b.name}</div>
               <div className="mt-1 text-xs text-rose-900/70">{b.address ?? t('common.emDash')}</div>

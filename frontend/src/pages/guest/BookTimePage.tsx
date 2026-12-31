@@ -2,8 +2,7 @@ import { format, startOfDay } from 'date-fns'
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { apiFetch } from '../../api/client'
-import type { Availability } from '../../api/types'
+import { guestAvailabilityQuery } from '../../api/queries'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { DayNavigator } from '../../components/DayNavigator'
@@ -19,6 +18,7 @@ export function BookTimePage() {
   const [sp, setSp] = useSearchParams()
   const nav = useNavigate()
   const branchId = sp.get('branch')
+  // Set only when the guest chose a favourite master; otherwise the master comes after the time.
   const masterId = sp.get('master')
   const procedureIds = sp.get('procedures') ?? sp.get('procedure') ?? ''
   const dayParam = sp.get('day')
@@ -55,7 +55,7 @@ export function BookTimePage() {
     const next = new URLSearchParams(sp)
     next.set('day', format(nextDay, 'yyyy-MM-dd'))
     setSp(next, { replace: true })
-    if (branchId && masterId && procedureIds) {
+    if (branchId && procedureIds) {
       saveGuestBookingDraft({
         branch_id: branchId,
         master_id: masterId,
@@ -68,7 +68,7 @@ export function BookTimePage() {
 
   const chooseTime = (slot: string) => {
     setChosenTime(slot)
-    if (!branchId || !masterId || !procedureIds) return
+    if (!branchId || !procedureIds) return
     saveGuestBookingDraft({
       branch_id: branchId,
       master_id: masterId,
@@ -78,30 +78,23 @@ export function BookTimePage() {
     })
   }
 
-  const q = useQuery({
-    queryKey: ['availability', masterId, procedureIds, dayStr],
-    enabled: !!masterId && !!procedureIds,
-    queryFn: () =>
-      apiFetch<Availability>(
-        `/api/availability?master_id=${masterId}&procedure_ids=${procedureIds}&date=${dayStr}`,
-      ),
-  })
+  const q = useQuery(guestAvailabilityQuery(branchId, masterId, procedureIds, dayStr))
   const lateSlots = q.data?.late_slots ?? []
   const slots = [...(q.data?.slots ?? []), ...lateSlots]
   // A remembered time may have been booked by someone else since.
   const selectedTime = chosenTime && slots.includes(chosenTime) ? chosenTime : null
   const runsLate = selectedTime !== null && lateSlots.includes(selectedTime)
 
-  const goToConfirm = () => {
+  const goToNextStep = () => {
     if (!selectedTime) return
     nav(
-      `/book/confirm?branch=${branchId}&master=${masterId}&procedures=${procedureIds}&day=${dayStr}&start_time=${encodeURIComponent(selectedTime)}${runsLate ? '&late=1' : ''}`,
+      `/book/${masterId ? 'confirm' : 'master'}?branch=${branchId}${masterId ? `&master=${masterId}` : ''}&procedures=${procedureIds}&day=${dayStr}&start_time=${encodeURIComponent(selectedTime)}${runsLate ? '&late=1' : ''}`,
     )
   }
 
   return (
     <Page title={t('guest.time.title')} subtitle={t('guest.time.subtitle')}>
-      {!branchId || !masterId || !procedureIds ? (
+      {!branchId || !procedureIds ? (
         <div className="text-sm text-rose-700">{t('guest.time.missing')}</div>
       ) : null}
 
@@ -121,7 +114,9 @@ export function BookTimePage() {
         </Card>
       ) : null}
       {q.data && slots.length === 0 ? (
-        <div className="mb-3 text-sm text-rose-900/75">{t('guest.time.noSlots')}</div>
+        <div className="mb-3 text-sm text-rose-900/75">
+          {t(q.data.has_master === false ? 'guest.time.noMaster' : 'guest.time.noSlots')}
+        </div>
       ) : null}
 
       <div className="grid grid-cols-2 gap-3">
@@ -168,7 +163,7 @@ export function BookTimePage() {
                 })}
               </LateFinishNotice>
             ) : null}
-            <Button className="w-full" disabled={!selectedTime} type="button" onClick={goToConfirm}>
+            <Button className="w-full" disabled={!selectedTime} type="button" onClick={goToNextStep}>
               {t(runsLate ? 'guest.time.continueLate' : 'guest.time.continue')}
             </Button>
           </Card>

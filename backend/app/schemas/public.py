@@ -47,6 +47,16 @@ class AvailabilityOut(SQLModel):
     close_time: time
 
 
+class BranchAvailabilityOut(SQLModel):
+    # False when no single master of the branch offers all the chosen procedures.
+    has_master: bool
+    total_duration_minutes: int
+    total_price: Decimal
+    slots: list[datetime]
+    late_slots: list[datetime]
+    close_time: time
+
+
 class AppointmentCreate(SQLModel):
     branch_id: int
     master_id: int

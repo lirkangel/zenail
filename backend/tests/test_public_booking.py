@@ -579,3 +579,129 @@ def test_manager_can_reassign_a_visit_that_runs_past_closing(client, db_session)
     # Moving it to another time that runs over is still refused.
     r = client.patch(url, json={"start_time": "2030-01-01T19:15:00+07:00"}, headers=headers)
     assert r.status_code == 400
+
+
+def test_guest_chooses_procedures_before_master(client, db_session):
+    branch, master, proc = seed_min(db_session)
+    proc2 = db_session.scalar(select(Procedure).where(Procedure.name == "P2"))
+    unoffered = Procedure(name="P3", duration_minutes=30, price=Decimal("5.00"), is_active=True)
+    retired = Procedure(name="P4", duration_minutes=30, price=Decimal("5.00"), is_active=False)
+    other_branch = Branch(name="B2", timezone="Asia/Ho_Chi_Minh", open_time=time(9, 0), close_time=time(20, 0))
+    db_session.add_all([unoffered, retired, other_branch])
+    db_session.flush()
+
+    def add_master(name, branch_id, procedures, is_active=True):
+        staff = Staff(
+            full_name=name,
+            email=f"{name.lower()}@example.com",
+            role=StaffRole.master,
+            branch_id=branch_id,
+            password_hash=hash_password("x"),
+            is_active=is_active,
+        )
+        db_session.add(staff)
+        db_session.flush()
+        db_session.add_all(MasterProcedure(master_id=staff.id, procedure_id=p.id) for p in procedures)
+
+    add_master("M2", branch.id, [proc, retired])
+    add_master("Gone", branch.id, [proc, proc2, unoffered], is_active=False)
+    add_master("Elsewhere", other_branch.id, [proc, proc2, unoffered])
+    db_session.commit()
+
+    offered = client.get(f"/api/branches/{branch.id}/procedures")
+    assert [p["name"] for p in offered.json()] == ["P1", "P2"]
+
+    def masters(query=""):
+        r = client.get(f"/api/branches/{branch.id}/masters{query}")
+        assert r.status_code == 200
+        return [m["full_name"] for m in r.json()]
+
+    assert masters() == ["M1", "M2"]
+    assert masters(f"?procedure_ids={proc.id}") == ["M1", "M2"]
+    assert masters(f"?procedure_ids={proc.id},{proc2.id}") == ["M1"]
+    assert masters(f"?procedure_ids={retired.id}") == []
+
+
+def test_branch_times_need_one_free_master_and_list_who_is_free(client, db_session):
+    branch, master, proc = seed_min(db_session)
+    second = Staff(
+        full_name="M2",
+        email="m2@example.com",
+        role=StaffRole.master,
+        branch_id=branch.id,
+        password_hash=hash_password("x"),
+        is_active=True,
+    )
+    db_session.add(second)
+    db_session.flush()
+    db_session.add(MasterProcedure(master_id=second.id, procedure_id=proc.id))
+    db_session.commit()
+    proc2 = db_session.scalar(select(Procedure).where(Procedure.name == "P2"))
+    ten = "2030-01-01T10:00:00+07:00"
+
+    def slots(procedure_ids=proc.id):
+        r = client.get(
+            f"/api/branches/{branch.id}/availability", params={"procedure_ids": procedure_ids, "date": "2030-01-01"}
+        )
+        assert r.status_code == 200
+        return r.json()["slots"]
+
+    def free_masters(start=ten):
+        r = client.get(
+            f"/api/branches/{branch.id}/masters", params={"procedure_ids": proc.id, "start_time": start}
+        )
+        assert r.status_code == 200
+        return [m["full_name"] for m in r.json()]
+
+    def book(master_id):
+        return client.post(
+            "/api/appointments",
+            json={
+                "branch_id": branch.id,
+                "master_id": master_id,
+                "procedure_ids": [proc.id],
+                "client_name": "A",
+                "client_phone": "1",
+                "start_time": ten,
+            },
+        ).status_code
+
+    assert ten in slots()
+    assert free_masters() == ["M1", "M2"]
+
+    assert book(master.id) == 201
+    assert ten in slots()
+    assert free_masters() == ["M2"]
+    # Only M1 offers both, and M1 is busy.
+    assert ten not in slots(f"{proc.id},{proc2.id}")
+
+    assert book(second.id) == 201
+    assert ten not in slots()
+    assert free_masters() == []
+    assert free_masters("2030-01-01T11:00:00+07:00") == ["M1", "M2"]
+
+
+def test_branch_availability_says_when_no_master_offers_everything(client, db_session):
+    branch, _, proc = seed_min(db_session)
+    lonely = Procedure(name="P3", duration_minutes=30, price=Decimal("5.00"), is_active=True)
+    db_session.add(lonely)
+    db_session.commit()
+    r = client.get(
+        f"/api/branches/{branch.id}/availability",
+        params={"procedure_ids": f"{proc.id},{lonely.id}", "date": "2030-01-01"},
+    )
+    assert r.json()["has_master"] is False
+    assert r.json()["slots"] == []
+
+
+def test_times_that_already_passed_today_are_not_offered(client, db_session):
+    branch, master, proc = seed_min(db_session)
+    branch.open_time, branch.close_time = time(0, 0), time(23, 59)
+    db_session.commit()
+    before = datetime.now(timezone.utc)
+    today = before.astimezone(ZoneInfo(branch.timezone)).date().isoformat()
+    for path, extra in ((f"/api/branches/{branch.id}/availability", {}), ("/api/availability", {"master_id": master.id})):
+        r = client.get(path, params={"procedure_ids": proc.id, "date": today, **extra})
+        assert r.status_code == 200
+        body = r.json()
+        assert all(datetime.fromisoformat(s) >= before for s in body["slots"] + body["late_slots"])

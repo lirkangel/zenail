@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
-import { masterProceduresQuery } from '../../api/queries'
+import { branchMastersQuery, guestProceduresQuery } from '../../api/queries'
 import type { Procedure } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
+import { FavouriteMasterPicker } from '../../components/FavouriteMasterPicker'
 import { Page } from '../../components/Page'
-import { getGuestBookingDraft } from '../../state/booking'
 import { useT } from '../../state/useT'
 import { formatMoney } from '../../lib/money'
 
@@ -31,24 +31,25 @@ export function BookProcedurePage() {
   const t = useT()
   const [sp, setSp] = useSearchParams()
   const branchId = sp.get('branch')
-  const masterId = sp.get('master')
+  const favouriteMasterId = sp.get('master')
   const selectedIds = (sp.get('procedures') ?? sp.get('procedure') ?? '')
     .split(',')
     .map((value) => Number(value))
     .filter((value) => Number.isInteger(value) && value > 0)
-  const q = useQuery(masterProceduresQuery(masterId))
+  const q = useQuery(guestProceduresQuery(branchId, favouriteMasterId))
+  const mastersQ = useQuery(branchMastersQuery(branchId))
   const selected = (q.data ?? []).filter((p) => selectedIds.includes(p.id))
   const totalPrice = selected.reduce((sum, p) => sum + Number(p.price), 0)
   const totalDuration = selected.reduce((sum, p) => sum + p.duration_minutes, 0)
-  const selectedProceduresParam = selectedIds.join(',')
-  const draft = getGuestBookingDraft()
-  const rememberedDay =
-    draft &&
-    draft.branch_id === branchId &&
-    draft.master_id === masterId &&
-    draft.procedures === selectedProceduresParam
-      ? draft.day
-      : null
+  // Leave out services that are not on offer here, in the order they were chosen.
+  const selectedProceduresParam = selectedIds.filter((id) => selected.some((p) => p.id === id)).join(',')
+
+  const chooseFavourite = (masterId: string | null) => {
+    const next = new URLSearchParams(sp)
+    if (masterId) next.set('master', masterId)
+    else next.delete('master')
+    setSp(next, { replace: true })
+  }
 
   const toggleProcedure = (procedureId: number) => {
     const nextIds = selectedIds.includes(procedureId)
@@ -67,8 +68,9 @@ export function BookProcedurePage() {
 
   return (
     <Page title={t('guest.procedure.title')} subtitle={t('guest.procedure.subtitle')}>
-      {!branchId || !masterId ? (
-        <div className="text-sm text-rose-700">{t('guest.procedure.missing')}</div>
+      {!branchId ? <div className="text-sm text-rose-700">{t('guest.procedure.missing')}</div> : null}
+      {mastersQ.data?.length ? (
+        <FavouriteMasterPicker masters={mastersQ.data} value={favouriteMasterId} onChange={chooseFavourite} />
       ) : null}
       {q.isLoading ? <div className="text-sm text-rose-800/80">{t('guest.procedure.loading')}</div> : null}
       {q.isError ? <div className="text-sm text-rose-700">{t('guest.procedure.error')}</div> : null}
@@ -132,7 +134,7 @@ export function BookProcedurePage() {
           </div>
           <Link
             className={selected.length ? '' : 'pointer-events-none'}
-            to={`/book/time?branch=${branchId}&master=${masterId}&procedures=${selectedProceduresParam}${rememberedDay ? `&day=${encodeURIComponent(rememberedDay)}` : ''}`}
+            to={`/book/time?branch=${branchId}${favouriteMasterId ? `&master=${favouriteMasterId}` : ''}&procedures=${selectedProceduresParam}`}
           >
             <Button className="w-full" disabled={!selected.length} type="button">
               {t('guest.procedure.chooseTime')}

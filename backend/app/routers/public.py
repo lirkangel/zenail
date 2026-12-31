@@ -18,6 +18,7 @@ from app.schemas.public import (
     AppointmentOut,
     AppointmentProcedureOut,
     AvailabilityOut,
+    BranchAvailabilityOut,
     BranchOut,
     MasterOut,
     ProcedureOut,
@@ -32,6 +33,7 @@ from app.services.booking import (
     get_branch_timezone,
     iter_branch_late_slots,
     iter_branch_slots,
+    normalize_to_utc,
 )
 from app.services.customers import resolve_customer_for_booking
 from app.core.config import settings
@@ -78,6 +80,74 @@ def _load_master_procedures(db: Session, *, master_id: int, procedure_ids: list[
     return [by_id[pid] for pid in procedure_ids]
 
 
+def _load_procedures(db: Session, procedure_ids: list[int]) -> list[Procedure]:
+    procs = db.scalars(select(Procedure).where(Procedure.id.in_(procedure_ids), Procedure.is_active.is_(True))).all()
+    if len(procs) != len(procedure_ids):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Procedure not available")
+    return list(procs)
+
+
+def _parse_day(value: str) -> date:
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Invalid date")
+
+
+def _open_slots(
+    db: Session, *, branch: Branch, day: date, procs: list[Procedure], master_ids: list[int]
+) -> tuple[list[datetime], list[datetime]]:
+    """Start times still ahead at which at least one of the masters is free.
+
+    The second list holds the times where the visit would run past closing.
+    """
+    closed = db.scalar(
+        select(BranchNonWorkingDay).where(
+            BranchNonWorkingDay.branch_id == branch.id,
+            BranchNonWorkingDay.day == day,
+        )
+    )
+    if closed or not master_ids:
+        return [], []
+
+    day_start, day_end = branch_day_bounds(branch, day=day)
+    busy: dict[int, list[tuple[datetime, datetime]]] = {master_id: [] for master_id in master_ids}
+    for appt in db.scalars(
+        select(Appointment).where(
+            Appointment.master_id.in_(master_ids),
+            Appointment.status != AppointmentStatus.canceled,
+            Appointment.start_time < day_end,
+            Appointment.end_time > day_start,
+        )
+    ).all():
+        busy[appt.master_id].append(
+            (
+                normalize_to_utc(appt.start_time, field_name="start_time"),
+                normalize_to_utc(appt.end_time, field_name="end_time"),
+            )
+        )
+
+    now = datetime.now(UTC)
+    total_minutes = sum(p.duration_minutes for p in procs)
+
+    def is_open(slot: datetime) -> bool:
+        start = slot.astimezone(UTC)
+        end = start + timedelta(minutes=total_minutes)
+        return start >= now and any(
+            all(busy_start >= end or busy_end <= start for busy_start, busy_end in appointments)
+            for appointments in busy.values()
+        )
+
+    slots = iter_branch_slots(branch=branch, day=day, duration_minutes=total_minutes)
+    late_slots = iter_branch_late_slots(
+        branch=branch,
+        day=day,
+        duration_minutes=total_minutes,
+        min_minutes_before_close=min(p.duration_minutes for p in procs),
+    )
+    return [s for s in slots if is_open(s)], [s for s in late_slots if is_open(s)]
+
+
 _appointment_out = appointment_to_out
 
 
@@ -99,18 +169,79 @@ def list_branches(db: Session = Depends(get_db)) -> list[BranchOut]:
     ]
 
 
+def _branch_masters_query(branch_id: int, *, procedure_ids: list[int]):
+    """Active masters of the branch who offer every one of the procedures."""
+    query = select(Staff).where(
+        Staff.branch_id == branch_id,
+        Staff.role == StaffRole.master,
+        Staff.is_active.is_(True),
+    )
+    for procedure_id in procedure_ids:
+        query = query.where(
+            Staff.id.in_(
+                select(MasterProcedure.master_id)
+                .join(Procedure, Procedure.id == MasterProcedure.procedure_id)
+                .where(Procedure.id == procedure_id, Procedure.is_active.is_(True))
+            )
+        )
+    return query
+
+
 @router.get("/branches/{branch_id}/masters", response_model=list[MasterOut])
-def list_masters(branch_id: int, db: Session = Depends(get_db)) -> list[MasterOut]:
-    masters = db.scalars(
-        select(Staff)
+def list_masters(
+    branch_id: int,
+    procedure_ids: str | None = Query(None),
+    start_time: datetime | None = Query(None),
+    db: Session = Depends(get_db),
+) -> list[MasterOut]:
+    """Masters of the branch: those who offer the procedures and are free at the start time, where given."""
+    selected_ids = _parse_procedure_ids(procedure_ids=procedure_ids) if procedure_ids or start_time else []
+    query = _branch_masters_query(branch_id, procedure_ids=selected_ids)
+    if start_time:
+        start = normalize_to_utc(start_time, field_name="start_time")
+        end = start + timedelta(minutes=sum(p.duration_minutes for p in _load_procedures(db, selected_ids)))
+        query = query.where(
+            Staff.id.not_in(
+                select(Appointment.master_id).where(
+                    Appointment.status != AppointmentStatus.canceled,
+                    Appointment.start_time < end,
+                    Appointment.end_time > start,
+                )
+            )
+        )
+    masters = db.scalars(query.order_by(Staff.full_name)).all()
+    return [MasterOut(id=m.id, full_name=m.full_name) for m in masters]
+
+
+def _procedure_out(p: Procedure) -> ProcedureOut:
+    return ProcedureOut(
+        id=p.id,
+        name=p.name,
+        description=p.description,
+        category=p.category,
+        duration_minutes=p.duration_minutes,
+        price=p.price,
+    )
+
+
+@router.get("/branches/{branch_id}/procedures", response_model=list[ProcedureOut])
+def list_branch_procedures(branch_id: int, db: Session = Depends(get_db)) -> list[ProcedureOut]:
+    """Procedures that at least one active master of the branch offers."""
+    offered = (
+        select(MasterProcedure.procedure_id)
+        .join(Staff, Staff.id == MasterProcedure.master_id)
         .where(
             Staff.branch_id == branch_id,
             Staff.role == StaffRole.master,
             Staff.is_active.is_(True),
         )
-        .order_by(Staff.full_name)
+    )
+    procs = db.scalars(
+        select(Procedure)
+        .where(Procedure.id.in_(offered), Procedure.is_active.is_(True))
+        .order_by(Procedure.name)
     ).all()
-    return [MasterOut(id=m.id, full_name=m.full_name) for m in masters]
+    return [_procedure_out(p) for p in procs]
 
 
 @router.get("/masters/{master_id}/procedures", response_model=list[ProcedureOut])
@@ -124,17 +255,7 @@ def list_master_procedures(master_id: int, db: Session = Depends(get_db)) -> lis
         )
         .order_by(Procedure.name)
     ).all()
-    return [
-        ProcedureOut(
-            id=p.id,
-            name=p.name,
-            description=p.description,
-            category=p.category,
-            duration_minutes=p.duration_minutes,
-            price=p.price,
-        )
-        for p in procs
-    ]
+    return [_procedure_out(p) for p in procs]
 
 
 @router.get("/availability", response_model=AvailabilityOut)
@@ -145,10 +266,7 @@ def availability(
     date_str: str = Query(..., alias="date"),
     db: Session = Depends(get_db),
 ) -> AvailabilityOut:
-    try:
-        day = date.fromisoformat(date_str)
-    except ValueError:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Invalid date")
+    day = _parse_day(date_str)
     master = db.scalar(select(Staff).where(Staff.id == master_id, Staff.role == StaffRole.master))
     if not master or not master.branch_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Master not found")
@@ -160,62 +278,45 @@ def availability(
 
     selected_ids = _parse_procedure_ids(procedure_id=procedure_id, procedure_ids=procedure_ids)
     procs = _load_master_procedures(db, master_id=master_id, procedure_ids=selected_ids)
-    total_duration = sum(p.duration_minutes for p in procs)
-    total_price = sum((Decimal(p.price) for p in procs), Decimal("0"))
-
-    closed = db.scalar(
-        select(BranchNonWorkingDay).where(
-            BranchNonWorkingDay.branch_id == branch.id,
-            BranchNonWorkingDay.day == day,
-        )
-    )
-    if closed:
-        return AvailabilityOut(
-            master_id=master_id,
-            procedure_id=selected_ids[0],
-            procedure_ids=selected_ids,
-            date=date_str,
-            branch_timezone=branch.timezone,
-            total_duration_minutes=total_duration,
-            total_price=total_price,
-            slots=[],
-            close_time=branch.close_time,
-        )
-
-    day_start, day_end = branch_day_bounds(branch, day=day)
-    existing = db.scalars(
-        select(Appointment).where(
-            Appointment.master_id == master_id,
-            Appointment.status != AppointmentStatus.canceled,
-            Appointment.start_time < day_end,
-            Appointment.end_time > day_start,
-        )
-    ).all()
-
-    candidates = iter_branch_slots(branch=branch, day=day, duration_minutes=total_duration)
-    late_candidates = iter_branch_late_slots(
-        branch=branch,
-        day=day,
-        duration_minutes=total_duration,
-        min_minutes_before_close=min(p.duration_minutes for p in procs),
-    )
-    duration = timedelta(minutes=total_duration)
-
-    def is_free(start: datetime) -> bool:
-        start_utc = start.astimezone(UTC)
-        end_utc = (start + duration).astimezone(UTC)
-        return not any(a.start_time < end_utc and a.end_time > start_utc for a in existing)
-
+    slots, late_slots = _open_slots(db, branch=branch, day=day, procs=procs, master_ids=[master_id])
     return AvailabilityOut(
         master_id=master_id,
         procedure_id=selected_ids[0],
         procedure_ids=selected_ids,
         date=date_str,
         branch_timezone=branch.timezone,
-        total_duration_minutes=total_duration,
-        total_price=total_price,
-        slots=[s for s in candidates if is_free(s)],
-        late_slots=[s for s in late_candidates if is_free(s)],
+        total_duration_minutes=sum(p.duration_minutes for p in procs),
+        total_price=sum((Decimal(p.price) for p in procs), Decimal("0")),
+        slots=slots,
+        late_slots=late_slots,
+        close_time=branch.close_time,
+    )
+
+
+@router.get("/branches/{branch_id}/availability", response_model=BranchAvailabilityOut)
+def branch_availability(
+    branch_id: int,
+    procedure_ids: str = Query(...),
+    date_str: str = Query(..., alias="date"),
+    db: Session = Depends(get_db),
+) -> BranchAvailabilityOut:
+    """Times at which at least one master who offers all the procedures is free."""
+    day = _parse_day(date_str)
+    branch = db.get(Branch, branch_id)
+    if not branch:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Branch not found")
+    ensure_branch_day_not_past(branch, day=day)
+
+    selected_ids = _parse_procedure_ids(procedure_ids=procedure_ids)
+    procs = _load_procedures(db, selected_ids)
+    master_ids = [m.id for m in db.scalars(_branch_masters_query(branch_id, procedure_ids=selected_ids)).all()]
+    slots, late_slots = _open_slots(db, branch=branch, day=day, procs=procs, master_ids=master_ids)
+    return BranchAvailabilityOut(
+        has_master=bool(master_ids),
+        total_duration_minutes=sum(p.duration_minutes for p in procs),
+        total_price=sum((Decimal(p.price) for p in procs), Decimal("0")),
+        slots=slots,
+        late_slots=late_slots,
         close_time=branch.close_time,
     )
 
