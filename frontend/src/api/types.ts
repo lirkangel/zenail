@@ -22,11 +22,8 @@ export type Procedure = {
 }
 
 export type Availability = {
-  master_id: number
-  procedure_id?: number | null
-  procedure_ids: number[]
-  date: string
-  branch_timezone: string
+  /** False when no single master of the branch offers all the chosen procedures. */
+  has_master?: boolean
   total_duration_minutes: number
   total_price: string
   slots: string[]

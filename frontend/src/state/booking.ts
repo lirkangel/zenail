@@ -9,7 +9,8 @@ export type LastBooking = {
 
 export type GuestBookingDraft = {
   branch_id: string
-  master_id: string
+  /** The favourite master, if the guest chose one. */
+  master_id: string | null
   procedures: string
   day: string
   start_time?: string

@@ -190,7 +190,10 @@ uv run uvicorn app.main:app --reload
 - `GET /health`
 - `POST /api/auth/login`
 - `GET /api/branches`
-- `GET /api/availability`
+- `GET /api/branches/{branch_id}/procedures`
+- `GET /api/branches/{branch_id}/availability` (giờ mà ít nhất một thợ còn rảnh)
+- `GET /api/branches/{branch_id}/masters` (lọc theo `procedure_ids`, `start_time`)
+- `GET /api/availability` (giờ trống của một thợ)
 - `POST /api/appointments`
 - `GET /api/appointments/by-reference/{booking_reference}`
 - `GET /api/me`
