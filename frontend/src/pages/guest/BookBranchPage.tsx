@@ -9,6 +9,8 @@ import { Page } from '../../components/Page'
 import { appointmentStatusLabel, useT } from '../../state/useT'
 import { getLastBooking } from '../../state/booking'
 import { preloadBookingSteps } from './bookingSteps'
+import { formatDateTime } from '../../lib/dateTime'
+import { formatMoney } from '../../lib/money'
 
 export function BookBranchPage() {
   const t = useT()
@@ -38,7 +40,7 @@ export function BookBranchPage() {
             })}
           </div>
           <div className="mt-1 text-xs text-slate-700">
-            {new Date(lastQ.data.start_time).toLocaleString()} · ${lastQ.data.price} ·{' '}
+            {formatDateTime(lastQ.data.start_time)} · {formatMoney(lastQ.data.price)} ·{' '}
             {lastQ.data.total_duration_minutes} {t('common.minutes')}
           </div>
           <div className="mt-1 text-xs text-slate-600">

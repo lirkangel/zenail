@@ -42,6 +42,9 @@ class AvailabilityOut(SQLModel):
     total_duration_minutes: int
     total_price: Decimal
     slots: list[datetime]
+    # Start times where the visit would run past closing, so not every procedure may get done.
+    late_slots: list[datetime] = Field(default_factory=list)
+    close_time: time
 
 
 class AppointmentCreate(SQLModel):
@@ -53,6 +56,8 @@ class AppointmentCreate(SQLModel):
     client_phone: str
     client_email: EmailStr | None = None
     start_time: datetime
+    # The guest was told the visit may run past closing and wants the time anyway.
+    allow_late_finish: bool = False
 
 
 class AppointmentProcedureOut(SQLModel):

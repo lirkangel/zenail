@@ -6,6 +6,7 @@ import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { Field } from '../../components/Field'
 import { Input } from '../../components/Input'
+import { LateFinishNotice } from '../../components/LateFinishNotice'
 import { Page } from '../../components/Page'
 import type { Appointment } from '../../api/types'
 import { useT } from '../../state/useT'
@@ -23,6 +24,7 @@ export function BookConfirmPage() {
   const masterId = sp.get('master')
   const procedureIds = sp.get('procedures') ?? sp.get('procedure')
   const startTime = sp.get('start_time')
+  const acceptsLateFinish = sp.get('late') === '1'
 
   const {
     register,
@@ -35,6 +37,8 @@ export function BookConfirmPage() {
       {!branchId || !masterId || !procedureIds || !startTime ? (
         <div className="text-sm text-rose-700">{t('guest.confirm.missing')}</div>
       ) : null}
+
+      {acceptsLateFinish ? <LateFinishNotice>{t('guest.confirm.lateNotice')}</LateFinishNotice> : null}
 
       <Card>
         <form
@@ -53,6 +57,7 @@ export function BookConfirmPage() {
                   client_phone: v.client_phone,
                   client_email: v.client_email.trim() === '' ? null : v.client_email.trim(),
                   start_time: startTime,
+                  allow_late_finish: acceptsLateFinish,
                 }),
               })
               saveLastBooking(appt)

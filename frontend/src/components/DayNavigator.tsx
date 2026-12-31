@@ -1,4 +1,5 @@
-import { addDays, format } from 'date-fns'
+import { addDays } from 'date-fns'
+import { formatDate } from '../lib/dateTime'
 import { useT } from '../state/useT'
 
 const stepClass =
@@ -26,7 +27,7 @@ export function DayNavigator({
         {t('common.prev')}
       </button>
       <div className="flex-1 rounded-xl border border-rose-200 bg-white/90 px-3 py-2 text-center text-xs font-medium text-rose-900 shadow-sm">
-        {format(day, 'yyyy-MM-dd')}
+        {formatDate(day)}
       </div>
       <button type="button" className={stepClass} onClick={() => onChange(addDays(day, 1))}>
         {t('common.next')}

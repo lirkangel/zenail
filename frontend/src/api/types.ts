@@ -30,6 +30,9 @@ export type Availability = {
   total_duration_minutes: number
   total_price: string
   slots: string[]
+  /** Start times where the visit would run past closing. */
+  late_slots: string[]
+  close_time: string
 }
 
 export type AppointmentProcedure = {

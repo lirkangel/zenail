@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+import sys
 from datetime import datetime, time, timedelta, timezone
 from decimal import Decimal
 
@@ -10,80 +12,84 @@ from app.db.sqlmodel import engine
 from app.models.appointment import Appointment
 from app.models.appointment_procedure import AppointmentProcedure
 from app.models.branch import Branch
+from app.models.customer import Customer
 from app.models.enums import AppointmentStatus, StaffRole
 from app.models.master_procedure import MasterProcedure
 from app.models.procedure import Procedure
 from app.models.staff import Staff
-from app.services.customers import resolve_customer_for_booking
+from app.scripts.sample_data import (
+    ADMIN_NAME,
+    BRANCHES,
+    CLIENTS,
+    MANAGER_NAMES,
+    MASTER_NAMES,
+    PROCEDURES,
+)
+from app.services.customers import normalize_phone, resolve_customer_for_booking
 
 
-def _pseudo_master_name(seed: int) -> str:
-    first = [
-        "Linh",
-        "Mai",
-        "An",
-        "Vy",
-        "Thao",
-        "Chi",
-        "Ngoc",
-        "Trang",
-        "Yen",
-        "Khanh",
-        "Hana",
-        "Mina",
-    ]
-    last = [
-        "Nguyen",
-        "Tran",
-        "Le",
-        "Pham",
-        "Huynh",
-        "Vo",
-        "Dang",
-        "Bui",
-        "Do",
-        "Hoang",
-        "Phan",
-        "Vu",
-    ]
-    f = first[seed % len(first)]
-    l = last[(seed * 7) % len(last)]
-    return f"{f} {l}"
+def _is_legacy_staff_name(name: str) -> bool:
+    return name == "Admin" or bool(re.fullmatch(r"(Master [AB]\d|Manager (Central|Riverside))", name))
 
 
-def _pseudo_staff_name(seed: int) -> str:
-    # Slightly different pool to avoid overlapping too much with masters
-    first = [
-        "Minh",
-        "Phuong",
-        "Quynh",
-        "Tuan",
-        "Hoa",
-        "Duc",
-        "Nhi",
-        "Son",
-        "Tam",
-        "Hien",
-        "Bao",
-        "Kiet",
-    ]
-    last = [
-        "Nguyen",
-        "Tran",
-        "Le",
-        "Pham",
-        "Huynh",
-        "Vo",
-        "Dang",
-        "Bui",
-        "Do",
-        "Hoang",
-        "Phan",
-        "Vu",
-    ]
-    f = first[seed % len(first)]
-    l = last[(seed * 5 + 3) % len(last)]
-    return f"{f} {l}"
+def upgrade_legacy_samples(db: Session) -> None:
+    """Turn the first English, dollar-priced samples into the Vietnamese ones, in place.
+
+    Rows that do not carry a sample name are left alone, except that every service
+    booked under an old sample name gets the new name and its price in đồng.
+    """
+    for sample in BRANCHES:
+        branch = db.scalar(select(Branch).where(Branch.name == sample.legacy_name))
+        if branch:
+            branch.name, branch.address = sample.name, sample.address
+
+    staff_names = {"admin@zenail.local": ADMIN_NAME}
+    for letter, manager_name, master_names in zip("ab", MANAGER_NAMES, MASTER_NAMES, strict=True):
+        staff_names[f"manager.{letter}@zenail.local"] = manager_name
+        for i, name in enumerate(master_names, start=1):
+            staff_names[f"master.{letter}{i}@zenail.local"] = name
+    for email, name in staff_names.items():
+        staff = db.scalar(select(Staff).where(Staff.email == email))
+        if staff and _is_legacy_staff_name(staff.full_name):
+            staff.full_name = name
+
+    by_legacy_name = {sample.legacy_name: sample for sample in PROCEDURES if sample.legacy_name}
+    for legacy_name, sample in by_legacy_name.items():
+        procedure = db.scalar(select(Procedure).where(Procedure.name == legacy_name))
+        if procedure:
+            procedure.name = sample.name
+            procedure.category = sample.category
+            procedure.description = sample.description
+            procedure.duration_minutes = sample.duration
+            procedure.price = sample.price
+
+    changed_appointments: set[int] = set()
+    for snapshot in db.scalars(
+        select(AppointmentProcedure).where(AppointmentProcedure.name_snapshot.in_(list(by_legacy_name)))
+    ).all():
+        sample = by_legacy_name[snapshot.name_snapshot]
+        snapshot.name_snapshot = sample.name
+        snapshot.price_snapshot = sample.price
+        changed_appointments.add(snapshot.appointment_id)
+    db.flush()
+    for appointment_id in changed_appointments:
+        appt = db.get(Appointment, appointment_id)
+        appt.price = sum((Decimal(p.price_snapshot) for p in appt.procedures), Decimal("0"))
+
+    for i, client in enumerate(CLIENTS, start=1):
+        legacy_name, legacy_phone = f"Client {i}", f"+100000000{i}"
+        for customer in db.scalars(
+            select(Customer).where(Customer.full_name == legacy_name, Customer.phone == legacy_phone)
+        ).all():
+            customer.full_name = client.name
+            customer.phone = client.phone
+            customer.phone_normalized = normalize_phone(client.phone)
+        for appt in db.scalars(
+            select(Appointment).where(Appointment.client_name == legacy_name, Appointment.client_phone == legacy_phone)
+        ).all():
+            appt.client_name = client.name
+            appt.client_phone = client.phone
+    db.flush()
 
 
 def _ensure_branch(
@@ -141,11 +147,7 @@ def _ensure_procedure(
 ) -> Procedure:
     p = db.scalar(select(Procedure).where(Procedure.name == name))
     if p:
-        p.duration_minutes = duration
-        p.price = price
-        p.category = category
-        p.description = description
-        p.is_active = True
+        # Keep what the salon has changed since.
         return p
     p = Procedure(
         name=name,
@@ -172,96 +174,81 @@ def _link_master_proc(db, *, master_id: int, procedure_id: int) -> None:
     db.add(MasterProcedure(master_id=master_id, procedure_id=procedure_id))
 
 
-def run() -> None:
+def run(*, update_only: bool = False) -> None:
+    """Seed the demo data. With `update_only`, add no staff accounts and no appointments."""
     db = Session(engine)
     try:
-        branch_a = _ensure_branch(
-            db,
-            name="Zenail Central",
-            timezone="Asia/Ho_Chi_Minh",
-            open_time=time(9, 0),
-            close_time=time(20, 0),
-            address="1 Main Street",
-        )
-        branch_b = _ensure_branch(
-            db,
-            name="Zenail Riverside",
-            timezone="Asia/Ho_Chi_Minh",
-            open_time=time(10, 0),
-            close_time=time(21, 0),
-            address="99 River Road",
-        )
+        upgrade_legacy_samples(db)
+        procs = {
+            sample.name: _ensure_procedure(
+                db,
+                name=sample.name,
+                duration=sample.duration,
+                price=sample.price,
+                category=sample.category,
+                description=sample.description,
+            )
+            for sample in PROCEDURES
+        }
+        if update_only:
+            for master in db.scalars(select(Staff).where(Staff.role == StaffRole.master)).all():
+                for procedure in procs.values():
+                    _link_master_proc(db, master_id=master.id, procedure_id=procedure.id)
+            db.commit()
+            print("Sample data updated.")
+            return
 
+        branches = [
+            _ensure_branch(
+                db,
+                name=sample.name,
+                timezone="Asia/Ho_Chi_Minh",
+                open_time=sample.open_time,
+                close_time=sample.close_time,
+                address=sample.address,
+            )
+            for sample in BRANCHES
+        ]
         _ensure_staff(
             db,
             email="admin@zenail.local",
-            full_name=_pseudo_staff_name(1),
+            full_name=ADMIN_NAME,
             role=StaffRole.admin,
             branch_id=None,
             password="admin123",
         )
-        _ensure_staff(
-            db,
-            email="manager.a@zenail.local",
-            full_name=_pseudo_staff_name(2),
-            role=StaffRole.manager,
-            branch_id=branch_a.id,
-            password="manager123",
-        )
-        _ensure_staff(
-            db,
-            email="manager.b@zenail.local",
-            full_name=_pseudo_staff_name(3),
-            role=StaffRole.manager,
-            branch_id=branch_b.id,
-            password="manager123",
-        )
-
-        masters_a = [
+        masters: list[list[Staff]] = []
+        for letter, branch, manager_name, master_names in zip(
+            "ab", branches, MANAGER_NAMES, MASTER_NAMES, strict=True
+        ):
             _ensure_staff(
                 db,
-                email=f"master.a{i}@zenail.local",
-                full_name=_pseudo_master_name(100 + i),
-                role=StaffRole.master,
-                branch_id=branch_a.id,
-                password="master123",
+                email=f"manager.{letter}@zenail.local",
+                full_name=manager_name,
+                role=StaffRole.manager,
+                branch_id=branch.id,
+                password="manager123",
             )
-            for i in range(1, 4)
-        ]
-        masters_b = [
-            _ensure_staff(
-                db,
-                email=f"master.b{i}@zenail.local",
-                full_name=_pseudo_master_name(200 + i),
-                role=StaffRole.master,
-                branch_id=branch_b.id,
-                password="master123",
+            masters.append(
+                [
+                    _ensure_staff(
+                        db,
+                        email=f"master.{letter}{i}@zenail.local",
+                        full_name=name,
+                        role=StaffRole.master,
+                        branch_id=branch.id,
+                        password="master123",
+                    )
+                    for i, name in enumerate(master_names, start=1)
+                ]
             )
-            for i in range(1, 4)
-        ]
-
-        procs = [
-            _ensure_procedure(db, name="Manicure (Classic)", duration=60, price=Decimal("25.00"), category="Hands", description="Nail shaping, cuticle care, light buffing, and classic polish."),
-            _ensure_procedure(db, name="Manicure (Gel)", duration=75, price=Decimal("35.00"), category="Hands", description="Long-lasting gel polish with cuticle care and nail shaping."),
-            _ensure_procedure(db, name="Pedicure (Classic)", duration=75, price=Decimal("32.00"), category="Feet", description="Foot soak, nail care, heel smoothing, massage, and classic polish."),
-            _ensure_procedure(db, name="Pedicure (Spa)", duration=90, price=Decimal("45.00"), category="Feet", description="Classic pedicure plus exfoliation, mask, and extended massage."),
-            _ensure_procedure(db, name="Nail Art (Add-on)", duration=30, price=Decimal("15.00"), category="Add-ons", description="Simple hand-painted art, accent nails, stickers, or small details."),
-            _ensure_procedure(db, name="Removal (Gel)", duration=30, price=Decimal("10.00"), category="Add-ons", description="Careful gel removal before a new service or nail rest."),
-        ]
-
-        for m in masters_a + masters_b:
-            _link_master_proc(db, master_id=m.id, procedure_id=procs[0].id)
-            _link_master_proc(db, master_id=m.id, procedure_id=procs[1].id)
-            _link_master_proc(db, master_id=m.id, procedure_id=procs[2].id)
-        for m in masters_a:
-            _link_master_proc(db, master_id=m.id, procedure_id=procs[3].id)
-        for m in masters_b:
-            _link_master_proc(db, master_id=m.id, procedure_id=procs[4].id)
-            _link_master_proc(db, master_id=m.id, procedure_id=procs[5].id)
+        for master in masters[0] + masters[1]:
+            for procedure in procs.values():
+                _link_master_proc(db, master_id=master.id, procedure_id=procedure.id)
 
         now = datetime.now(timezone.utc)
         today = now.date()
-        start_base = datetime(today.year, today.month, today.day, 11, 0, tzinfo=timezone.utc)
+        start_base = datetime(today.year, today.month, today.day, 1, 0, tzinfo=timezone.utc)  # 08:00 in Vietnam
 
         def ensure_appt(
             branch_id: int,
@@ -281,20 +268,21 @@ def run() -> None:
             )
             if exists:
                 return
+            client = CLIENTS[i - 1]
             customer = resolve_customer_for_booking(
                 db,
-                full_name=f"Client {i}",
-                phone=f"+100000000{i}",
-                email=f"client{i}@example.com",
+                full_name=client.name,
+                phone=client.phone,
+                email=client.email,
             )
             appt = Appointment(
                 branch_id=branch_id,
                 master_id=master_id,
                 procedure_id=procedure.id,
                 customer_id=customer.id,
-                client_name=f"Client {i}",
-                client_phone=f"+100000000{i}",
-                client_email=f"client{i}@example.com",
+                client_name=client.name,
+                client_phone=client.phone,
+                client_email=client.email,
                 start_time=start,
                 end_time=end,
                 price=procedure.price,
@@ -313,11 +301,14 @@ def run() -> None:
                 )
             )
 
-        for i, m in enumerate(masters_a, start=1):
-            ensure_appt(branch_a.id, m.id, procs[0], i, AppointmentStatus.scheduled)
-            ensure_appt(branch_a.id, m.id, procs[2], i + 1, AppointmentStatus.completed)
-        for i, m in enumerate(masters_b, start=1):
-            ensure_appt(branch_b.id, m.id, procs[1], i, AppointmentStatus.scheduled)
+        cut, gel, feet = (
+            procs[n] for n in ("Cắt da, sửa form móng tay", "Sơn gel tay", "Sơn gel chân")
+        )
+        for i, m in enumerate(masters[0], start=1):
+            ensure_appt(branches[0].id, m.id, cut, i, AppointmentStatus.scheduled)
+            ensure_appt(branches[0].id, m.id, feet, i + 1, AppointmentStatus.completed)
+        for i, m in enumerate(masters[1], start=1):
+            ensure_appt(branches[1].id, m.id, gel, i, AppointmentStatus.scheduled)
 
         db.commit()
         print("Seed complete.")
@@ -326,4 +317,4 @@ def run() -> None:
 
 
 if __name__ == "__main__":
-    run()
+    run(update_only="--update-only" in sys.argv[1:])

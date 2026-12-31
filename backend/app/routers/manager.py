@@ -46,6 +46,7 @@ from app.services.booking import (
     appointment_start_end,
     branch_day_bounds,
     ensure_no_conflict,
+    normalize_to_utc,
     now_in_branch,
 )
 from app.services.customers import (
@@ -153,10 +154,16 @@ def update_appointment(
         branch = db.get(Branch, appt.branch_id)
         if not branch:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Branch not found")
+        keeps_start = normalize_to_utc(target_start, field_name="start_time") == normalize_to_utc(
+            appt.start_time, field_name="start_time"
+        )
         target_start_utc, target_end_utc = appointment_start_end(
             branch=branch,
             start_value=target_start,
             duration_minutes=duration_minutes,
+            # A guest may have accepted a visit that runs past closing. Keeping its
+            # time while changing the master must not fail on that.
+            min_minutes_before_close=0 if keeps_start else None,
         )
         ensure_no_conflict(
             db,

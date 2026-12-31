@@ -1,11 +1,31 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 import { masterProceduresQuery } from '../../api/queries'
+import type { Procedure } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { Page } from '../../components/Page'
 import { getGuestBookingDraft } from '../../state/booking'
 import { useT } from '../../state/useT'
+import { formatMoney } from '../../lib/money'
+
+// The order guests choose in: a base first, then extras. Other categories follow.
+const categoryOrder = ['Móng tay', 'Móng chân', 'Nối & đắp móng', 'Trang trí', 'Tháo & sửa móng']
+
+function groupByCategory(procedures: Procedure[], fallback: string) {
+  const groups = new Map<string, Procedure[]>()
+  for (const p of procedures) {
+    const category = p.category?.trim() || fallback
+    groups.set(category, [...(groups.get(category) ?? []), p])
+  }
+  const rank = (category: string) => {
+    const i = categoryOrder.indexOf(category)
+    return i === -1 ? categoryOrder.length : i
+  }
+  return [...groups]
+    .map(([category, items]) => ({ category, items: [...items].sort((a, b) => Number(a.price) - Number(b.price)) }))
+    .sort((a, b) => rank(a.category) - rank(b.category))
+}
 
 export function BookProcedurePage() {
   const t = useT()
@@ -52,42 +72,48 @@ export function BookProcedurePage() {
       ) : null}
       {q.isLoading ? <div className="text-sm text-rose-800/80">{t('guest.procedure.loading')}</div> : null}
       {q.isError ? <div className="text-sm text-rose-700">{t('guest.procedure.error')}</div> : null}
-      <div className="space-y-3">
-        {(q.data ?? []).map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            className="block w-full text-left"
-            onClick={() => toggleProcedure(p.id)}
-          >
-            <Card
-              className={[
-                'transition hover:border-rose-300 hover:shadow-studio',
-                selectedIds.includes(p.id)
-                  ? 'border-rose-400 ring-2 ring-rose-300/60 shadow-studio'
-                  : '',
-              ].join(' ')}
-            >
-              <div className="mb-2 flex items-center justify-between gap-3">
-                <span className="rounded-full bg-rose-100 px-2 py-1 text-[11px] font-medium text-rose-800">
-                  {p.category ?? t('guest.procedure.categoryDefault')}
-                </span>
-                <span className="text-xs text-rose-700/80">
-                  {selectedIds.includes(p.id) ? t('guest.procedure.selected') : t('guest.procedure.tapToSelect')}
-                </span>
-              </div>
-              <div className="flex items-baseline justify-between gap-3">
-                <div className="text-sm font-semibold text-rose-950">{p.name}</div>
-                <div className="text-xs font-medium text-rose-800">${p.price}</div>
-              </div>
-              <div className="mt-1 text-xs text-rose-900/70">
-                {p.duration_minutes} {t('common.minutes')}
-              </div>
-              {p.description ? (
-                <div className="mt-2 text-xs leading-5 text-rose-900/65">{p.description}</div>
-              ) : null}
+      <div className="space-y-6">
+        {groupByCategory(q.data ?? [], t('guest.procedure.categoryDefault')).map(({ category, items }) => (
+          <section key={category}>
+            <h2 className="mb-2 text-sm font-semibold text-rose-800">{category}</h2>
+            <Card className="divide-y divide-rose-100 !p-0">
+              {items.map((p) => {
+                const isSelected = selectedIds.includes(p.id)
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    className={[
+                      'flex w-full items-start gap-3 px-4 py-3 text-left transition first:rounded-t-2xl last:rounded-b-2xl',
+                      isSelected ? 'bg-rose-50' : 'hover:bg-rose-50/60',
+                    ].join(' ')}
+                    onClick={() => toggleProcedure(p.id)}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={[
+                        'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-xs font-bold',
+                        isSelected ? 'border-rose-500 bg-rose-500 text-white' : 'border-rose-300',
+                      ].join(' ')}
+                    >
+                      {isSelected ? '✓' : ''}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-baseline justify-between gap-3">
+                        <span className="text-sm font-semibold text-rose-950">{p.name}</span>
+                        <span className="shrink-0 text-sm font-semibold text-rose-800">{formatMoney(p.price)}</span>
+                      </span>
+                      <span className="mt-0.5 block text-xs leading-5 text-rose-900/70">
+                        {p.duration_minutes} {t('common.minutes')}
+                        {p.description ? ` · ${p.description}` : ''}
+                      </span>
+                    </span>
+                  </button>
+                )
+              })}
             </Card>
-          </button>
+          </section>
         ))}
       </div>
 
@@ -102,7 +128,7 @@ export function BookProcedurePage() {
                 {t('guest.procedure.totalDuration', { minutes: totalDuration })}
               </div>
             </div>
-            <div className="font-semibold text-rose-800">${totalPrice.toFixed(2)}</div>
+            <div className="font-semibold text-rose-800">{formatMoney(totalPrice)}</div>
           </div>
           <Link
             className={selected.length ? '' : 'pointer-events-none'}

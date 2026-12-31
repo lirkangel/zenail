@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 import { branchMastersQuery } from '../../api/queries'
 import { Card } from '../../components/Card'
+import { MasterAvatar } from '../../components/MasterAvatar'
 import { Page } from '../../components/Page'
 import { useT } from '../../state/useT'
 
@@ -19,7 +20,8 @@ export function BookMasterPage() {
       <div className="space-y-4">
         {(q.data ?? []).map((m) => (
           <Link key={m.id} to={`/book/procedure?branch=${branchId}&master=${m.id}`} className="block">
-            <Card className="p-5 transition hover:border-rose-300 hover:shadow-studio">
+            <Card className="flex items-center gap-4 p-5 transition hover:border-rose-300 hover:shadow-studio">
+              <MasterAvatar masterId={m.id} />
               <div className="text-sm font-semibold text-rose-950">{m.full_name}</div>
             </Card>
           </Link>

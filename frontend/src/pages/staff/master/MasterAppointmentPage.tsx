@@ -9,9 +9,10 @@ import { CustomerCrmSummary } from '../../../components/CustomerCrmSummary'
 import { Field } from '../../../components/Field'
 import { Input } from '../../../components/Input'
 import { Page } from '../../../components/Page'
-import { toDateTimeLocal } from '../../../lib/dateTime'
+import { formatDateTime, toDateTimeLocal } from '../../../lib/dateTime'
 import { useAuth } from '../../../state/useAuth'
 import { appointmentStatusLabel, useT } from '../../../state/useT'
+import { formatMoney } from '../../../lib/money'
 
 type FormValues = { proposed_start_time: string; reason?: string }
 
@@ -67,7 +68,7 @@ export function MasterAppointmentPage() {
             </div>
             <div>
               <span className="text-rose-900/60">{t('master.appt.time')}:</span>{' '}
-              {new Date(apptQ.data.start_time).toLocaleString()}
+              {formatDateTime(apptQ.data.start_time)}
             </div>
             <div>
               <span className="text-rose-900/60">{t('master.appt.procedures')}:</span>{' '}
@@ -75,7 +76,7 @@ export function MasterAppointmentPage() {
                 t('common.procedureFallback', { id: apptQ.data.procedure_id })}
             </div>
             <div>
-              <span className="text-rose-900/60">{t('master.appt.total')}:</span> ${apptQ.data.price} ·{' '}
+              <span className="text-rose-900/60">{t('master.appt.total')}:</span> {formatMoney(apptQ.data.price)} ·{' '}
               {apptQ.data.total_duration_minutes ?? t('common.emDash')} {t('common.minutes')}
             </div>
             <div>

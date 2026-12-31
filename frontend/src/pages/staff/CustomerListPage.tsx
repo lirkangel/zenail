@@ -9,6 +9,7 @@ import { Page } from '../../components/Page'
 import { CustomerCrmSummary } from '../../components/CustomerCrmSummary'
 import { useCrmScope } from '../../state/useCrmScope'
 import { useDebouncedValue } from '../../state/useDebouncedValue'
+import { formatDate } from '../../lib/dateTime'
 import { useT } from '../../state/useT'
 
 export function CustomerListPage() {
@@ -73,7 +74,7 @@ function CustomerCard({ customer, detailPath }: { customer: CustomerSummary; det
           </div>
           <div>
             <div className="font-medium text-rose-950">
-              {customer.latest_visit ? new Date(customer.latest_visit).toLocaleDateString() : t('common.emDash')}
+              {customer.latest_visit ? formatDate(customer.latest_visit) : t('common.emDash')}
             </div>
             <div>{t('customers.latestVisit')}</div>
           </div>

@@ -152,6 +152,12 @@ Sau khi container đã lên:
 docker compose exec backend uv run python -m app.scripts.seed
 ```
 
+Để đổi dữ liệu mẫu tiếng Anh cũ sang tiếng Việt trên hệ thống đang chạy, không thêm tài khoản hay lịch hẹn:
+
+```bash
+python -m app.scripts.seed --update-only
+```
+
 ### Tài khoản demo
 
 - Admin: `admin@zenail.local` / `admin123`
@@ -162,10 +168,11 @@ docker compose exec backend uv run python -m app.scripts.seed
 ### Dữ liệu seed hiện có
 
 - 2 chi nhánh:
-  - `Zenail Central`
-  - `Zenail Riverside`
+  - `Zenail Nguyễn Trãi`
+  - `Zenail Thảo Điền`
+  - Số nhà là giả định, cần thay bằng địa chỉ thật
 - Nhiều thợ theo từng chi nhánh
-- Nhiều dịch vụ manicure / pedicure / add-on
+- 17 dịch vụ tiếng Việt, giá VND (`backend/app/scripts/sample_data.py`)
 - Lịch hẹn mẫu để test dashboard và schedule
 
 ## Chạy backend không dùng Docker

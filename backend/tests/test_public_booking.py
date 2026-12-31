@@ -496,3 +496,86 @@ def test_manager_cannot_reassign_master_across_branches(client, db_session):
         headers={"Authorization": f"Bearer {token}"},
     )
     assert r.status_code == 404
+
+
+def _late_booking(branch, master, procedure_ids, start, **extra):
+    return {
+        "branch_id": branch.id,
+        "master_id": master.id,
+        "procedure_ids": procedure_ids,
+        "client_name": "Late",
+        "client_phone": "777",
+        "start_time": start,
+        **extra,
+    }
+
+
+def test_availability_lists_times_that_run_past_closing_separately(client, db_session):
+    branch, master, proc = seed_min(db_session)
+    proc2 = db_session.scalar(select(Procedure).where(Procedure.name == "P2"))
+    url = f"/api/availability?master_id={master.id}&date=2030-01-01&procedure_ids="
+
+    # 60 + 30 minutes, closing at 20:00: on time until 18:30, the 30 minute one fits until 19:30.
+    both = client.get(f"{url}{proc.id},{proc2.id}").json()
+    assert both["close_time"] == "20:00:00"
+    assert both["slots"][-1] == "2030-01-01T18:30:00+07:00"
+    assert [s[11:16] for s in both["late_slots"]] == ["18:45", "19:00", "19:15", "19:30"]
+
+    # A single procedure either fits or does not.
+    single = client.get(f"{url}{proc.id}").json()
+    assert single["slots"][-1] == "2030-01-01T19:00:00+07:00"
+    assert single["late_slots"] == []
+
+
+def test_booking_past_closing_needs_acceptance_and_one_procedure_to_fit(client, db_session):
+    branch, master, proc = seed_min(db_session)
+    proc2 = db_session.scalar(select(Procedure).where(Procedure.name == "P2"))
+    ids = [proc.id, proc2.id]
+    late, too_late = "2030-01-01T19:30:00+07:00", "2030-01-01T19:45:00+07:00"
+
+    assert client.post("/api/appointments", json=_late_booking(branch, master, ids, late)).status_code == 400
+    assert (
+        client.post(
+            "/api/appointments", json=_late_booking(branch, master, ids, too_late, allow_late_finish=True)
+        ).status_code
+        == 400
+    )
+    r = client.post("/api/appointments", json=_late_booking(branch, master, ids, late, allow_late_finish=True))
+    assert r.status_code == 201
+    # 21:00 in the branch: staff see the real end, past closing.
+    assert r.json()["end_time"].startswith("2030-01-01T14:00:00")
+
+
+def test_manager_can_reassign_a_visit_that_runs_past_closing(client, db_session):
+    branch, master, proc = seed_min(db_session)
+    proc2 = db_session.scalar(select(Procedure).where(Procedure.name == "P2"))
+    other = Staff(
+        full_name="M2", email="late-m2@example.com", role=StaffRole.master, branch_id=branch.id,
+        password_hash=hash_password("x"), is_active=True,
+    )
+    manager = Staff(
+        full_name="Mgr", email="late-mgr@example.com", role=StaffRole.manager, branch_id=branch.id,
+        password_hash=hash_password("manager123"), is_active=True,
+    )
+    db_session.add_all([other, manager])
+    db_session.flush()
+    db_session.add_all([MasterProcedure(master_id=other.id, procedure_id=p.id) for p in (proc, proc2)])
+    db_session.commit()
+
+    start = "2030-01-01T19:30:00+07:00"
+    appt = client.post(
+        "/api/appointments",
+        json=_late_booking(branch, master, [proc.id, proc2.id], start, allow_late_finish=True),
+    ).json()
+    token = client.post("/api/auth/login", json={"email": manager.email, "password": "manager123"}).json()[
+        "access_token"
+    ]
+    headers = {"Authorization": f"Bearer {token}"}
+    url = f"/api/manager/appointments/{appt['id']}"
+
+    r = client.patch(url, json={"start_time": start, "master_id": other.id}, headers=headers)
+    assert r.status_code == 200
+    assert r.json()["master_id"] == other.id
+    # Moving it to another time that runs over is still refused.
+    r = client.patch(url, json={"start_time": "2030-01-01T19:15:00+07:00"}, headers=headers)
+    assert r.status_code == 400
