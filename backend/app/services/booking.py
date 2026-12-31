@@ -90,6 +90,19 @@ def ensure_within_branch_hours(branch: Branch, *, start_utc: datetime, end_utc: 
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Outside branch hours")
 
 
+def iter_branch_late_slots(
+    *,
+    branch: Branch,
+    day: date,
+    duration_minutes: int,
+    min_minutes_before_close: int,
+) -> list[datetime]:
+    """Slots that run past closing, but leave at least `min_minutes_before_close` of working time."""
+    on_time = set(iter_branch_slots(branch=branch, day=day, duration_minutes=duration_minutes))
+    candidates = iter_branch_slots(branch=branch, day=day, duration_minutes=min_minutes_before_close)
+    return [slot for slot in candidates if slot not in on_time]
+
+
 def ensure_no_conflict(
     db: Session,
     *,
@@ -135,11 +148,20 @@ def appointment_start_end(
     start_value: datetime,
     duration_minutes: int,
     field_name: str = "start_time",
+    min_minutes_before_close: int | None = None,
 ) -> tuple[datetime, datetime]:
+    """Validate a start time and return the UTC start and end.
+
+    The whole duration must fit before closing, unless `min_minutes_before_close`
+    is given: then only that many minutes have to fit and the end may run over.
+    """
     start_utc = normalize_to_utc(start_value, field_name=field_name)
     ensure_branch_start_not_past(branch, start_utc=start_utc)
     end_utc = start_utc + timedelta(minutes=duration_minutes)
-    ensure_within_branch_hours(branch, start_utc=start_utc, end_utc=end_utc)
+    required_minutes = duration_minutes if min_minutes_before_close is None else min_minutes_before_close
+    ensure_within_branch_hours(
+        branch, start_utc=start_utc, end_utc=start_utc + timedelta(minutes=required_minutes)
+    )
     return start_utc, end_utc
 
 

@@ -1,18 +1,23 @@
 import { format, startOfDay } from 'date-fns'
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../../api/client'
 import type { Availability } from '../../api/types'
+import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { DayNavigator } from '../../components/DayNavigator'
+import { LateFinishNotice } from '../../components/LateFinishNotice'
 import { Page } from '../../components/Page'
 import { getGuestBookingDraft, saveGuestBookingDraft } from '../../state/booking'
 import { useT } from '../../state/useT'
+import { formatDate, formatTime } from '../../lib/dateTime'
+import { formatMoney } from '../../lib/money'
 
 export function BookTimePage() {
   const t = useT()
   const [sp, setSp] = useSearchParams()
+  const nav = useNavigate()
   const branchId = sp.get('branch')
   const masterId = sp.get('master')
   const procedureIds = sp.get('procedures') ?? sp.get('procedure') ?? ''
@@ -34,17 +39,19 @@ export function BookTimePage() {
     return Number.isNaN(parsed.getTime()) ? today : parsed
   })
   const dayStr = useMemo(() => format(day, 'yyyy-MM-dd'), [day])
-  const selectedStartTime =
+  const [chosenTime, setChosenTime] = useState(() =>
     rememberedDraft &&
     rememberedDraft.branch_id === branchId &&
     rememberedDraft.master_id === masterId &&
     rememberedDraft.procedures === procedureIds &&
     rememberedDraft.day === dayStr
       ? rememberedDraft.start_time ?? null
-      : null
+      : null,
+  )
 
   const setSelectedDay = (nextDay: Date) => {
     setDay(nextDay)
+    setChosenTime(null)
     const next = new URLSearchParams(sp)
     next.set('day', format(nextDay, 'yyyy-MM-dd'))
     setSp(next, { replace: true })
@@ -59,7 +66,8 @@ export function BookTimePage() {
     }
   }
 
-  const rememberSelectedTime = (slot: string) => {
+  const chooseTime = (slot: string) => {
+    setChosenTime(slot)
     if (!branchId || !masterId || !procedureIds) return
     saveGuestBookingDraft({
       branch_id: branchId,
@@ -78,6 +86,18 @@ export function BookTimePage() {
         `/api/availability?master_id=${masterId}&procedure_ids=${procedureIds}&date=${dayStr}`,
       ),
   })
+  const lateSlots = q.data?.late_slots ?? []
+  const slots = [...(q.data?.slots ?? []), ...lateSlots]
+  // A remembered time may have been booked by someone else since.
+  const selectedTime = chosenTime && slots.includes(chosenTime) ? chosenTime : null
+  const runsLate = selectedTime !== null && lateSlots.includes(selectedTime)
+
+  const goToConfirm = () => {
+    if (!selectedTime) return
+    nav(
+      `/book/confirm?branch=${branchId}&master=${masterId}&procedures=${procedureIds}&day=${dayStr}&start_time=${encodeURIComponent(selectedTime)}${runsLate ? '&late=1' : ''}`,
+    )
+  }
 
   return (
     <Page title={t('guest.time.title')} subtitle={t('guest.time.subtitle')}>
@@ -93,41 +113,67 @@ export function BookTimePage() {
         <Card className="mb-3 border-amber-100/80 bg-gradient-to-r from-amber-50/90 to-rose-50/80">
           <div className="flex items-center justify-between text-sm">
             <span className="text-rose-900/80">{t('guest.time.selectedTotal')}</span>
-            <span className="font-semibold text-rose-900">${q.data.total_price}</span>
+            <span className="font-semibold text-rose-900">{formatMoney(q.data.total_price)}</span>
           </div>
           <div className="mt-1 text-xs text-rose-900/70">
             {t('guest.time.minutesTotal', { minutes: q.data.total_duration_minutes })}
           </div>
         </Card>
       ) : null}
-      {q.data && q.data.slots.length === 0 ? (
+      {q.data && slots.length === 0 ? (
         <div className="mb-3 text-sm text-rose-900/75">{t('guest.time.noSlots')}</div>
       ) : null}
 
       <div className="grid grid-cols-2 gap-3">
-        {(q.data?.slots ?? []).slice(0, 24).map((slot) => (
-          <Link
+        {slots.map((slot) => (
+          <button
             key={slot}
-            onClick={() => rememberSelectedTime(slot)}
-            to={`/book/confirm?branch=${branchId}&master=${masterId}&procedures=${procedureIds}&day=${dayStr}&start_time=${encodeURIComponent(
-              slot,
-            )}`}
+            type="button"
+            className="block w-full"
+            aria-pressed={selectedTime === slot}
+            onClick={() => chooseTime(slot)}
           >
             <Card
               className={[
                 'py-3 text-center transition hover:border-rose-300 hover:shadow-studio',
-                selectedStartTime === slot
+                selectedTime === slot
                   ? 'border-rose-400 ring-2 ring-rose-300/60 shadow-studio'
                   : '',
               ].join(' ')}
             >
               <div className="text-sm font-semibold text-rose-950">
-                {new Date(slot).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                {formatTime(slot)}
               </div>
+              {lateSlots.includes(slot) ? (
+                <div className="mt-1 text-[11px] font-medium text-amber-700">{t('guest.time.lateTag')}</div>
+              ) : null}
             </Card>
-          </Link>
+          </button>
         ))}
       </div>
+
+      {slots.length ? (
+        <div className="sticky bottom-0 mt-4 border-t border-rose-100/80 bg-gradient-to-t from-studio-cream/95 via-white/90 to-transparent py-3 backdrop-blur-sm">
+          <Card>
+            <div className="mb-3 text-sm font-semibold text-rose-950" aria-live="polite">
+              {selectedTime
+                ? t('guest.time.selected', { time: formatTime(selectedTime), day: formatDate(day) })
+                : t('guest.time.noneSelected')}
+            </div>
+            {runsLate && q.data ? (
+              <LateFinishNotice>
+                {t('guest.time.lateNotice', {
+                  close: q.data.close_time.slice(0, 5),
+                  minutes: q.data.total_duration_minutes,
+                })}
+              </LateFinishNotice>
+            ) : null}
+            <Button className="w-full" disabled={!selectedTime} type="button" onClick={goToConfirm}>
+              {t(runsLate ? 'guest.time.continueLate' : 'guest.time.continue')}
+            </Button>
+          </Card>
+        </div>
+      ) : null}
     </Page>
   )
 }

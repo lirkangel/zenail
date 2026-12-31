@@ -16,6 +16,8 @@ import { Page } from '../../components/Page'
 import { Select } from '../../components/Select'
 import { useCrmScope } from '../../state/useCrmScope'
 import { appointmentStatusLabel, useT } from '../../state/useT'
+import { formatDateTime } from '../../lib/dateTime'
+import { formatMoney } from '../../lib/money'
 
 export function CustomerDetailPage() {
   const t = useT()
@@ -252,14 +254,14 @@ function CustomerEditor({
         {customer.appointments.map((appointment) => (
           <Card key={appointment.id}>
             <div className="flex items-baseline justify-between gap-3">
-              <div className="text-sm font-semibold text-rose-950">{new Date(appointment.start_time).toLocaleString()}</div>
+              <div className="text-sm font-semibold text-rose-950">{formatDateTime(appointment.start_time)}</div>
               <div className="text-xs font-medium text-rose-900/70">{appointmentStatusLabel(t, appointment.status)}</div>
             </div>
             <div className="mt-1 text-xs text-rose-900/70">{appointment.master_name ?? `#${appointment.master_id}`}</div>
             <div className="mt-1 text-xs text-rose-900/70">
               {appointment.procedures.join(', ') || t('common.procedureFallback', { id: appointment.id })}
             </div>
-            <div className="mt-1 text-xs font-medium text-rose-950">{appointment.price}</div>
+            <div className="mt-1 text-xs font-medium text-rose-950">{formatMoney(appointment.price)}</div>
           </Card>
         ))}
       </div>

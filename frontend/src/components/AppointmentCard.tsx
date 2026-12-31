@@ -2,6 +2,8 @@ import { createContext, use, type ReactNode } from 'react'
 import type { Appointment } from '../api/types'
 import { appointmentStatusLabel, useT } from '../state/useT'
 import { Card } from './Card'
+import { formatTime } from '../lib/dateTime'
+import { formatMoney } from '../lib/money'
 
 const AppointmentCtx = createContext<Appointment | null>(null)
 
@@ -33,7 +35,7 @@ export function AppointmentClient() {
       <div className="flex items-baseline justify-between gap-3">
         <div className="text-sm font-semibold text-rose-950">{appointment.client_name}</div>
         <div className="text-xs text-rose-900/70">
-          {new Date(appointment.start_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          {formatTime(appointment.start_time)}
         </div>
       </div>
       <div className="mt-1 text-xs text-rose-900/70">{appointment.client_phone}</div>
@@ -68,7 +70,7 @@ export function AppointmentTotal() {
   return (
     <div className="mt-1 flex items-center justify-between text-xs text-rose-900/70">
       <span>
-        ${appointment.price} · {appointment.total_duration_minutes ?? t('common.emDash')} {t('common.minutes')}
+        {formatMoney(appointment.price)} · {appointment.total_duration_minutes ?? t('common.emDash')} {t('common.minutes')}
       </span>
       <span className={statusClass[appointment.status]}>{appointmentStatusLabel(t, appointment.status)}</span>
     </div>

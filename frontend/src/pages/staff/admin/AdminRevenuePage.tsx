@@ -6,6 +6,7 @@ import { Card } from '../../../components/Card'
 import { Page } from '../../../components/Page'
 import { useAuth } from '../../../state/useAuth'
 import { useT } from '../../../state/useT'
+import { formatMoney } from '../../../lib/money'
 
 type RevenueRow = { branch_id: number; total: string }
 type Revenue = { from_date: string; to_date: string; total: string; by_branch: RevenueRow[] }
@@ -27,7 +28,7 @@ export function AdminRevenuePage() {
         <div className="text-xs text-rose-900/75">
           {t('common.range')}: {from} → {to}
         </div>
-        <div className="mt-2 text-2xl font-semibold text-rose-950">${q.data?.total ?? t('common.emDash')}</div>
+        <div className="mt-2 text-2xl font-semibold text-rose-950">{formatMoney(q.data?.total)}</div>
       </Card>
 
       <div className="space-y-3">
@@ -35,7 +36,7 @@ export function AdminRevenuePage() {
           <Card key={r.branch_id} className="transition hover:border-rose-200 hover:shadow-studio">
             <div className="flex items-baseline justify-between">
               <div className="text-sm font-semibold text-rose-950">{t('admin.revenue.branch', { id: r.branch_id })}</div>
-              <div className="text-sm font-semibold text-rose-950">${r.total}</div>
+              <div className="text-sm font-semibold text-rose-950">{formatMoney(r.total)}</div>
             </div>
           </Card>
         ))}

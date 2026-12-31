@@ -68,7 +68,7 @@ export function AdminProceduresPage() {
   })
 
   const { register, handleSubmit, reset } = useForm<ProcedureForm>({
-    defaultValues: { name: '', description: '', category: '', duration_minutes: 60, price: '0.00' },
+    defaultValues: { name: '', description: '', category: '', duration_minutes: 60, price: '' },
   })
 
   return (
@@ -117,7 +117,7 @@ function ProcedureFields({ register }: { register: UseFormRegister<ProcedureForm
           type="number"
           {...register('duration_minutes', { valueAsNumber: true, required: true })}
         />
-        <Input placeholder={t('placeholder.price')} {...register('price', { required: true })} />
+        <Input inputMode="numeric" placeholder={t('placeholder.price')} {...register('price', { required: true })} />
       </div>
     </>
   )
@@ -141,7 +141,7 @@ function ProcedureEditor({
       category: procedure.category ?? '',
       description: procedure.description ?? '',
       duration_minutes: procedure.duration_minutes,
-      price: procedure.price,
+      price: String(Number(procedure.price)),
     },
   })
 

@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -30,6 +30,7 @@ from app.services.booking import (
     ensure_branch_day_not_past,
     ensure_no_conflict,
     get_branch_timezone,
+    iter_branch_late_slots,
     iter_branch_slots,
 )
 from app.services.customers import resolve_customer_for_booking
@@ -178,6 +179,7 @@ def availability(
             total_duration_minutes=total_duration,
             total_price=total_price,
             slots=[],
+            close_time=branch.close_time,
         )
 
     day_start, day_end = branch_day_bounds(branch, day=day)
@@ -191,15 +193,18 @@ def availability(
     ).all()
 
     candidates = iter_branch_slots(branch=branch, day=day, duration_minutes=total_duration)
+    late_candidates = iter_branch_late_slots(
+        branch=branch,
+        day=day,
+        duration_minutes=total_duration,
+        min_minutes_before_close=min(p.duration_minutes for p in procs),
+    )
     duration = timedelta(minutes=total_duration)
 
-    free: list = []
-    for start in candidates:
+    def is_free(start: datetime) -> bool:
         start_utc = start.astimezone(UTC)
         end_utc = (start + duration).astimezone(UTC)
-        if any(a.start_time < end_utc and a.end_time > start_utc for a in existing):
-            continue
-        free.append(start)
+        return not any(a.start_time < end_utc and a.end_time > start_utc for a in existing)
 
     return AvailabilityOut(
         master_id=master_id,
@@ -209,7 +214,9 @@ def availability(
         branch_timezone=branch.timezone,
         total_duration_minutes=total_duration,
         total_price=total_price,
-        slots=free,
+        slots=[s for s in candidates if is_free(s)],
+        late_slots=[s for s in late_candidates if is_free(s)],
+        close_time=branch.close_time,
     )
 
 
@@ -236,7 +243,12 @@ def create_appointment(payload: AppointmentCreate, db: Session = Depends(get_db)
     total_duration = sum(p.duration_minutes for p in procs)
     total_price = sum((Decimal(p.price) for p in procs), Decimal("0"))
 
-    start, end = appointment_start_end(branch=branch, start_value=payload.start_time, duration_minutes=total_duration)
+    start, end = appointment_start_end(
+        branch=branch,
+        start_value=payload.start_time,
+        duration_minutes=total_duration,
+        min_minutes_before_close=min(p.duration_minutes for p in procs) if payload.allow_late_finish else None,
+    )
 
     closed = db.scalar(
         select(BranchNonWorkingDay).where(

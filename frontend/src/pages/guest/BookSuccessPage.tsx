@@ -5,6 +5,8 @@ import type { Appointment } from '../../api/types'
 import { Card } from '../../components/Card'
 import { Page } from '../../components/Page'
 import { appointmentStatusLabel, useT } from '../../state/useT'
+import { formatDateTime } from '../../lib/dateTime'
+import { formatMoney } from '../../lib/money'
 
 export function BookSuccessPage() {
   const t = useT()
@@ -32,10 +34,10 @@ export function BookSuccessPage() {
               <span className="font-semibold">{appointmentStatusLabel(t, q.data.status)}</span>
             </div>
             <div>
-              {t('guest.success.time')}: {new Date(q.data.start_time).toLocaleString()}
+              {t('guest.success.time')}: {formatDateTime(q.data.start_time)}
             </div>
             <div>
-              {t('guest.success.total')}: ${q.data.price} / {q.data.total_duration_minutes} {t('common.minutes')}
+              {t('guest.success.total')}: {formatMoney(q.data.price)} / {q.data.total_duration_minutes} {t('common.minutes')}
             </div>
             <div>
               {t('guest.success.procedures')}: {q.data.procedures.map((p) => p.name).join(', ')}
